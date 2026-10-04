@@ -13,10 +13,11 @@ the result. `--format` is **global** and comes *before* the subcommand.
 ## If `gsc` is not found
 
 Inside the gsc-cli project itself, call it as `uv run gsc ...`. Anywhere else, ask
-the user to install it (`uv tool install gsc-cli` or `pipx install gsc-cli`), set
-`GSC_CLIENT_SECRETS` to their OAuth `client_secrets.json` and run `gsc auth login`
-once. Without a local shell (claude.ai chat) these skills cannot run: say so and
-point the user to Claude Code instead of estimating numbers.
+the user to install it (`uv tool install gsc-cli` or `pipx install gsc-cli`) and run
+`gsc auth login --client-secrets "${user_config.client_secrets}"` once (the plugin
+setting points to their OAuth `client_secrets.json`; outside the plugin, pass that
+path directly; the CLI talks only to Google). Without a local shell (claude.ai chat)
+these skills cannot run: say so and point the user to Claude Code instead of estimating numbers.
 
 ## Date convention
 

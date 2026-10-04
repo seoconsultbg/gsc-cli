@@ -19,6 +19,14 @@
     "cannibalization",
     "ai-overviews"
   ],
+  "userConfig": {
+    "client_secrets": {
+      "type": "file",
+      "title": "Google OAuth client_secrets.json",
+      "description": "Path to the OAuth client file from Google Cloud Console. Used once by `gsc auth login`; the file stays on your machine and is sent only to Google.",
+      "required": false
+    }
+  },
   "documentationUrl": "https://github.com/seoconsultbg/gsc-cli#readme",
   "supportUrl": "https://github.com/seoconsultbg/gsc-cli/issues"
 }

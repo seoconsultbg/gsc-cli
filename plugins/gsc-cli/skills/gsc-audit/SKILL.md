@@ -43,6 +43,14 @@ Window for finding top pages: `END = today − 3`, `START = today − 31`.
   `last_crawl_time` older than ~30 days (stale).
 - **Sitemaps:** per content type compare `submitted` vs `indexed`; flag
   `errors > 0`, big indexed gaps, `is_pending`, or stale `last_downloaded`.
+- **Filter the pages that are meant to stay out of the index before reporting.** Keep a
+  per-site list of URL patterns that are not indexed on purpose: cart, checkout, account,
+  login, internal search, thank-you pages, filtered or tag archives, pagination where it is
+  noindexed. Drop matches from the problem list and report them as one line ("N expected
+  exclusions"). Without this filter the report is mostly noise. In one documented case
+  (Habr 1090116, 2026), 11 indexing problems on 197 HTML pages came down to 1 real issue,
+  because the other 10 were normal service pages. A page from that list that does get
+  impressions is itself a finding: it is indexed when it should not be.
 
 ## "Crawled - currently not indexed" is unreliable — verify before reporting
 

@@ -1,7 +1,7 @@
 ---
 name: gsc-opportunities
 description: Find SEO quick wins in Google Search Console via the gsc CLI — striking-distance queries (position 11-20), low-CTR page-1 queries, and high-impression/low-click terms. Use when the user wants the highest-leverage opportunities to improve traffic.
-allowed-tools: Bash(gsc *), WebFetch
+allowed-tools: Bash(gsc *)
 ---
 
 # gsc-opportunities
