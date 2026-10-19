@@ -19,6 +19,15 @@ setting points to their OAuth `client_secrets.json`; outside the plugin, pass th
 path directly; the CLI talks only to Google). Without a local shell (claude.ai chat)
 these skills cannot run: say so and point the user to Claude Code instead of estimating numbers.
 
+**Auth failure a week after a working setup = the OAuth app is still in "Testing".** An
+OAuth client whose consent screen is External with publishing status "Testing" gets
+refresh tokens that expire after 7 days; every later call fails with `invalid_grant`
+("Error refreshing OAuth token"). Fix: Google Cloud Console > OAuth consent screen >
+Publish app, then run `gsc auth login` again (the old token keeps the 7-day rule). Also:
+Google keeps at most 100 refresh tokens per account per client and silently revokes the
+oldest; a service account authenticates fine but `gsc sites list` stays empty until its
+`client_email` is added as a user on the GSC property.
+
 ## Date convention
 
 GSC data lags ~2–3 days, so treat **end date = today − 3 days**. A "last 28 days"
@@ -110,6 +119,10 @@ answers a wrong question with `[]` or zeros, not an error. Before reporting "no 
   with the encoded form before calling the page dead. `country`
   takes ISO 3166-1 alpha-3 (`bgr`, not `BG`); `device` takes `DESKTOP|MOBILE|TABLET`;
   regex operators use RE2. A wrong value is not rejected, it just matches nothing.
+  RE2 has no lookahead/lookbehind or backreferences, matches anywhere in the string
+  unless anchored with `^...$`, and is case-sensitive unless prefixed with `(?i)`.
+  For a visual builder of question/brand/length patterns, J.C. Chouinard's free
+  generator (jcchouinard.com/tools/gsc-regex-generator.html) outputs RE2-safe strings.
 - **Dimension and surface fit.** `-d query` on `discover` returns nothing useful; a rare
   query under `equals` can sit inside the anonymized share and never appear; `web`
   excludes multimodal (above).
@@ -250,7 +263,9 @@ Start on day one of the contract - history cannot be backfilled later.
   but GSC shows ≈0 impressions means nobody searches it that way (or the
   snippet never surfaces) - deprioritize before investing.
 - Position no longer implies clicks where AI Overviews show: zero-click rates
-  are ~54-64% on AIO queries and #1 CTR drops ~18-42%, while being cited inside
+  are ~54-64% on AIO queries and #1 CTR is ~58% lower when an AIO shows (Ahrefs,
+  04.02.2026, 300K keywords, Dec 2025 vs Dec 2023 GSC data, correlation; it was
+  34.5% in the 04.2025 study; per-position drop ~-51% at #2 to ~-19% at #10), while being cited inside
   the AI answer recovers clicks. Flag AIO presence when CTR looks broken at a
   good position.
 

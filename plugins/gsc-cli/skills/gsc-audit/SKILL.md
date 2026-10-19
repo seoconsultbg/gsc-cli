@@ -43,6 +43,7 @@ Window for finding top pages: `END = today − 3`, `START = today − 31`.
   `last_crawl_time` older than ~30 days (stale).
 - **Sitemaps:** per content type compare `submitted` vs `indexed`; flag
   `errors > 0`, big indexed gaps, `is_pending`, or stale `last_downloaded`.
+  `errors = 0` does not mean the listed URLs are clean - see `gsc-sitemaps` step 5.
 - **Filter the pages that are meant to stay out of the index before reporting.** Keep a
   per-site list of URL patterns that are not indexed on purpose: cart, checkout, account,
   login, internal search, thank-you pages, filtered or tag archives, pagination where it is

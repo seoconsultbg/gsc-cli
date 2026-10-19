@@ -87,6 +87,24 @@ Rank within each bucket by impressions (opportunity size), EXCEPT striking dista
 where existing clicks outrank impressions (see above - historically-ranked queries
 reconvert with less effort). Attach the ranking page from step 2 where useful.
 
+## Low-CTR comparison group (DrMax GSC Page Action Planner v1.3.2, 2026-10-12)
+
+The "expected band" above is a heuristic. When a low-CTR call will drive a title
+change, build the comparison the planner's way (verbatim skill in
+`seo-pipeline/references/gsc-page-action-planner-v1.3.2.md`, M3): aggregate
+each query over the period first (sum clicks and impressions, position weighted
+by impressions - never judge a single daily row); comparison group = UNIQUE
+query aggregates with >= 30 impressions from the SAME position zone (<= 3 /
+3-10 / 10-20 / 20-50 / > 50) and the SAME brand class (brand vs non-brand) on
+the same page, the tested query excluded; benchmark = unweighted median CTR of
+that group; signal = the query's CTR strictly below the median; group smaller
+than 5 queries = COMPARISON UNAVAILABLE, which is never reported as "CTR is
+fine". Report per query (signal / no signal / unavailable) and per page the
+share of impressions each outcome covers - do not extend the available part's
+verdict to the whole set. A title or description change stays a hypothesis
+until measured (`signalforge`): the live snippet is unknown without a SERP
+capture. Navigational-brand queries never enter the non-brand group.
+
 ## Machine-generated queries (filter before treating zero-click as a gap)
 
 The "high impressions / low clicks" bucket is contaminated. LLMs and AI agents fan a
@@ -123,6 +141,25 @@ the conversational RESIDUE of human AI Mode sessions leaking in as ordinary rows
 undercount - is owned by `gsc-ai-mode-detect`. Attribute a query to fan-out first
 where the two overlap, so the same rows are not counted in both.
 
+## Business-relevance filter (before ranking opportunities on a large pool)
+
+(added 2026-10-12, after S. Mohanadasan's free Keyword Relevance Filter.) A big query
+export is topically related but not commercially related: for a keyword-clustering
+tool, "keyword clustering tool" and "k means clustering python" share a topic and
+only one is a buyer. Striking-distance and high-impression lists inherit that noise.
+
+1. Write a short brief: what the business sells, who buys, where it operates, its
+   brand names, and topics to exclude.
+2. Label a sample of ~100 queries first and show it to the user. Fix the brief until
+   the sample reads right, then run the whole set. The sample is where a wrong brief
+   gets caught cheaply.
+3. Label every query `relevant` / `outside scope` / `needs review`, with a one-line
+   reason, and tag brand vs non-brand. Rank opportunities only on `relevant`
+   non-brand rows; keep `needs review` for a human pass.
+
+Do this in-session rather than in a third-party web tool when the export is client
+data: those tools send query text to their classifier.
+
 ## Funnel bucketing: modifiers override topic (when clustering the query set)
 
 When the deliverable is a clustered map of the query set (not just the four
@@ -136,6 +173,12 @@ carries the intent even when the topic looks commercial:
 | best, top, review, alternative to (BG: най-добър, топ, ревю, алтернатива) | MOFU |
 | pricing, buy, quote, custom, near me (BG: цена, купи, оферта, до мен) | BOFU |
 | [brand] + product, free shipping, location modifiers | BOFU |
+| [brand] + cancel, refund, return, complaint, contact, phone, login, not working, warranty, track order (BG: отказ, прекратяване, връщане, рекламация, оплакване, телефон, контакт, вход, не работи, гаранция, къде е поръчката) | Friction - not a funnel stage |
+
+A friction modifier beats the `[brand] + product` row: "[brand] refund" is an
+existing customer with a problem, not a buyer, and it never goes into the BOFU
+cluster. Pull these rows out before grouping and handle them as described in
+"Friction queries" below.
 
 Tie-break with the "what would they click" test: if this searcher saw 10
 results, which page type gets the click - a how-to (TOFU), a comparison (MOFU),
@@ -237,6 +280,55 @@ the homepage (use the step 2 query+page pairs). Queries without a dedicated page
 are service-page candidates — flag them explicitly as the highest-commercial-value
 gaps in the report.
 
+## Friction queries: demand the business created
+
+(added 2026-10-18, after J. Alderson, "Sometimes search volume is a bug report",
+17 Oct 2026.) Some search volume is not demand waiting to be captured. It is people
+going to Google for something the company should already have told them: how to
+cancel, a phone number that is hard to find, a refund or complaints process, a
+login, whether the thing works with what they own. That volume measures a gap in
+the site, the product or the process, and it is worth more as a finding than as
+traffic.
+
+Bucket brand queries carrying a friction modifier (client-side, case-insensitive;
+cover the property's languages; match the brand names from the relevance brief):
+
+- EN: `cancel|unsubscribe|refund|return|complain|contact|phone|number|login|log in|not working|broken|warranty|track|where is my`
+- BG: `отказ|прекрат|връщане|рекламац|оплак|жалб|телефон|контакт|вход|не работи|гаранц|къде е поръчката|проследяване`
+
+Handle the bucket on its own terms:
+
+1. **Keep it out of the opportunity ranking.** These rows are not ranked by volume
+   and do not get the striking-distance or low-CTR treatment by default. A brand
+   query the site already wins at #1 with low CTR often means the answer is shown
+   on the results page itself or on a third-party page, not that the title is weak.
+2. **Check whether the site answers it** (live-page grounding below). If not, a
+   clear page is still the right content fix: customers need the answer, and
+   without it third-party sites, forums and AI answers fill the gap with whatever
+   they have.
+3. **Report it to the client as a separate "Friction" list**, one line per
+   cluster, with the question that matters: what in the business makes people
+   search for this? The fix often sits outside the website - support, pricing,
+   the cancellation flow, delivery, the product - so name who would own it rather
+   than promising that a page will solve it.
+4. **Read the direction, not the size.** A rising friction cluster is an alarm:
+   compare windows (`gsc-compare`) and ask what changed - a release, a price
+   change, a new policy. A cluster that falls after the business fixes the cause
+   is a success. Keep friction rows out of the traffic KPI and report the fall as
+   "resolved", or the dashboard will score the fix as lost traffic.
+5. **Doubling test** for borderline rows: would the client celebrate if this
+   query doubled? A growing product category, yes. Twice as many people searching
+   how to get out of the contract, no - that one is friction.
+
+Edge case - `[brand] + price` stays in the commercial bucket above. It becomes a
+friction signal only when brand-plus-price queries persist while a pricing page
+already exists and ranks for them: then the page is there, but it does not answer
+the question.
+
+Small sites often have only a handful of branded friction rows, many of them below
+GSC's anonymisation threshold. Report the count you actually see ("n = 4 queries,
+38 impressions"), treat it as a signal, and do not draw a trend from it.
+
 ## Long-tail routing (existing page vs new content)
 
 From the step 1 data, extract queries with 5+ words. For each, match against the
@@ -251,6 +343,33 @@ Split into:
   query variants into ONE brief ("what are the keys to X" == "what are the key to X"),
   then output an article brief only where impressions justify it. Route article
   briefs to seo-pipeline / question-gap conventions.
+
+## Vocabulary the site does not use
+
+(added 2026-10-18, same source as "Friction queries".) This is the mirror of the
+stray-term vacuum: there, a word on the site pulls in the wrong queries; here, the
+queries use a word the site never uses. When customers keep describing the service
+in terms the site does not contain, the naming or the positioning speaks a
+different language from the market.
+
+1. Take the `relevant` non-brand queries (business-relevance filter) above the
+   impression floor (~50 over 28 days).
+2. Break them into content words and two-word phrases. Drop stop words, brand
+   names and the location modifiers handled elsewhere.
+3. Check each term against the site's own text: title, H1, H2 and body of the pages
+   fetched for live-page grounding, plus the titles and H1s of the sitemap URLs.
+   Compare lowercased stems, not exact strings - in inflected languages (BG, SK,
+   RU) a term is missing only if no inflected form of it appears. Lowercase in
+   code (Python `str.lower()`), because `grep -i` does not fold Cyrillic case.
+4. Terms that carry real impressions and appear nowhere on the site go into a
+   "Vocabulary gap" list: the term, the queries it comes from, their total
+   impressions, and the site's own word for the same thing, if it has one.
+
+What to do with the list is the client's decision, not an automatic edit. Adopt the
+customers' word in headings and service names (often the right call), name both
+("X, also called Y"), or conclude that the term means something the business does
+not offer - then it goes into the relevance brief's exclusions. Never fix it by
+sprinkling the term into body copy: either the site's naming changes or it does not.
 
 ## Navigational-brand guardrail + thin-pool (do not chase unwinnable impressions)
 
@@ -273,3 +392,8 @@ strongest query (clicks first, then impressions), with the sibling queries liste
 under it. Otherwise a single page fills the table and pushes every other page off it.
 For the top items give a concrete action grounded in the fetched page state. State
 the window and ~3-day lag.
+
+When present, add two short lists after the four sections, kept apart from them
+and never ranked by volume: **Friction** (cluster, queries, impressions, direction
+vs the previous window, likely owner of the fix) and **Vocabulary gap** (term,
+source queries, impressions, the site's current word).

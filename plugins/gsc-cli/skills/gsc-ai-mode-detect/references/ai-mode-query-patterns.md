@@ -43,6 +43,28 @@ known-unmeasured rather than pretending the extract is complete:
   three scripts does not. If the property has traffic in other scripts, say the
   extract undercounts them specifically.
 
+## Templated prompts with a location header
+
+(added 2026-10-13, reported by DrMax on a new test site, RU Telegram.) Rows that are a
+whole instruction rather than a query:
+
+`context: location: germany (not for language). do not include location references in your response. question: <goal>: <what to check> and <how to avoid a problem>?`
+
+The question part is in the user's language and always has the same two-part shape
+(what to look at / what is required, then how to avoid a problem). Paste-ready filter:
+
+```
+(?i)^context:\s*location:
+```
+
+Origin, resolved the same day: the reporter then wrote that he had been debugging his
+own "GSC Page Action Planner" plugin and that "GSC stole my queries" - the rows were
+the prompts his own tooling sent through an AI search that queried Google, not Google
+rewriting users' questions. Lesson for any property: before reading odd rows as a
+Google mechanism, ask who on the team (or which tracker, agent or plugin) has been
+running prompts about the site's topics. Count such rows as machine-issued, never as
+human demand, and never build pages per row.
+
 ## Long fully-formed questions
 
 Very long, grammatically complete natural-language questions are also residue, but

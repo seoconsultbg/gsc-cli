@@ -1,6 +1,6 @@
 [project]
 name = "gsc-cli"
-version = "0.2.0"
+version = "0.2.1"
 description = "Google Search Console CLI and backend for Claude Code SEO-analysis skills."
 readme = "README.md"
 license = "MIT"

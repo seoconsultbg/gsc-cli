@@ -60,6 +60,7 @@ M. Diggity's GSC decay agent; his two markers, extended):
 | Clicks down 20%+ AND position worse | ranking loss | `recover-content` triage (Level 0 first when many pages move together) |
 | Impressions flat or up, clicks down, position flat | a SERP feature / AI Overview absorbed the clicks, or a competitor won the snippet | live SERP check on the query (`climby_rank_tracker_aio_gap`, `dataforseo-research serp`); `ai-visibility-tracking` Step 6 - not a title rewrite |
 | Impressions down, position flat | demand fell (check YoY / seasonality) or the query set narrowed | `recover-content` Level 0, Layers 1-2 |
+| Impressions down sharply, clicks flat, average position and CTR improve | the lost impressions were deep ones (page 2+) that never produced clicks: a long tail that dropped out, or impressions that came from scrapers and rank trackers (the drop when Google removed `&num=100` in 09.2025 had exactly this shape). Average position improves mechanically, it is not a ranking gain | split queries by position bucket (1-10 / 11-20 / 21+) for both periods: if the loss sits in 21+ and page-1 clicks hold, report it as a measurement change, not a loss |
 | Clicks split between two URLs on one query | cannibalization | `gsc-cannibalization` |
 
 For decay detection (as opposed to "what changed after X") compare two 90-day

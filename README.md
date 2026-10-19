@@ -121,6 +121,17 @@ A command resolves its profile by precedence: explicit `--profile`/`$GSC_PROFILE
 → the profile whose `sites` list contains the target URL → `default`. Full details
 in [CLAUDE.md](CLAUDE.md).
 
+## Troubleshooting
+
+- **`invalid_grant` / "Error refreshing OAuth token" about a week after login.** Your
+  OAuth consent screen is External and still in "Testing", and Google expires those
+  refresh tokens after 7 days. Publish the app (Google Cloud Console > OAuth consent
+  screen > Publish app) and run `gsc auth login` again.
+- **Old logins stop working after many re-logins.** Google keeps at most 100 refresh
+  tokens per account per OAuth client and revokes the oldest without warning.
+- **Service account works but `gsc sites list` is empty.** Add the service account's
+  `client_email` as a user on each Search Console property.
+
 ## Contributing
 
 Issues and PRs welcome. Lint/format with `ruff` (line-length 100):

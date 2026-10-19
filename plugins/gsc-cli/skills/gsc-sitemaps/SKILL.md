@@ -38,6 +38,24 @@ gsc --format json sitemaps delete "<SITE_URL>" "https://www.example.com/sitemap.
 1. `sitemaps list` for the property.
 2. For health, compare per-`contents` `submitted` vs `indexed`, and read `warnings`,
    `errors`, `is_pending`, and `last_downloaded`.
+3. A valid, public sitemap that Search Console reports as "Couldn't fetch" is often not a
+   file problem. John Mueller (Search Off the Record, 01.10.2026) names two causes: host
+   load (Google is too busy to fetch it) and low crawl demand, which "is very often based on
+   the perceived quality of a website". Check the file first (status 200, valid XML, not
+   blocked by robots.txt, no unresolved manual action); if it is clean, treat a persistent
+   "Couldn't fetch" as a site-quality signal, not something resubmitting will fix.
+4. Read `last_downloaded` as days since Google last fetched the file. A sitemap untouched
+   for months (Adam Gent's example: 253 days) points the same way as step 3: low crawl
+   demand for those URLs. To see which URLs drag it down, split sitemaps by section or
+   by age (stable old URLs apart from frequently updated ones) and compare
+   `last_downloaded` and indexed/submitted per file. Keep pages under construction,
+   redirects and noindexed URLs out of every sitemap.
+5. The API's `errors`/`warnings` count file-level problems (a sitemap index that lists
+   another index shows up as the error "Nested sitemap indexes"). They say nothing about
+   listed URLs that redirect, carry noindex or canonicalize elsewhere. Check those by
+   fetching the listed URLs, or in the Page indexing report filtered to that sitemap.
+   Joost de Valk (joost.blog/broken-sitemaps, 27.09.2026) found such entries in the
+   sitemaps of Adobe, Anthropic, Manchester City, GOV.UK and Semrush.
 
 ## Presentation
 
