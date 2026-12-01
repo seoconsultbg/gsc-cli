@@ -33,7 +33,7 @@ src/gsc/
     query.py         # `gsc query` + parse_filter
     sitemaps.py      # `gsc sitemaps` (list, get, submit, delete)
     inspect_cmd.py   # `gsc inspect`
-    multimodal.py    # `gsc multimodal` (UI export of Web: multimodal; not in the API)
+    multimodal.py    # `gsc multimodal` (UI export of Web: multimodal; API has it since 2026-11-16 as `--search-type webMultimodal`)
     genai.py         # `gsc genai` (UI export of the Generative AI report + AI lift index)
 .claude-plugin/      # marketplace.json, so `/plugin marketplace add` finds the plugin
 plugins/gsc-cli/     # the Claude Code plugin: .claude-plugin/plugin.json + skills/
@@ -95,3 +95,7 @@ OAuth login always requests read-write scope. For service accounts,
   lags ~2–3 days).
 - Python 3.11+, `from __future__ import annotations` in every module, full type
   hints. Lint/format with `ruff` (line-length 100): `uv run ruff check .`.
+- Tests check behavior through the public interface (the CLI command or the
+  `GSCClient` method), not internals. A test that would still pass if every
+  function returned `None` or an empty result proves nothing: rewrite it to
+  assert concrete values, or delete it.

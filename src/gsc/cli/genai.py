@@ -1,9 +1,11 @@
 """``gsc genai`` — ingest a Search Console Generative AI report export (AI Overviews + AI Mode).
 
 The Generative AI performance report (launched 2026-06-03) is UI/Export only: neither the
-Search Analytics API nor the BigQuery bulk export returns it. It carries impressions only
-(no clicks, CTR, position or queries), grouped by page, country, device or date, and the
-export is capped at 1,000 rows.
+Search Analytics API nor the BigQuery bulk export returns it. Until 2026-11-30 it carried
+impressions only; since 2026-12-01 it also carries clicks and CTR (no position or queries),
+grouped by page, country, device or date, and the export is capped at 1,000 rows. Rows
+get ``ai_clicks`` and ``ai_ctr`` (computed from clicks and impressions) whenever the export
+has a clicks column; an older impressions-only export keeps ``{key, ai_impressions}``.
 
 ``--compare`` joins the page table with API ``web`` for the same dates and computes an AI
 lift index per page: the page's share of AI impressions divided by its share of organic
@@ -17,6 +19,8 @@ Devices.csv, Chart.csv (daily) and Filters.csv, each ``key,Impressions``; Filter
 records ``Search type,Web`` and the UI filter reads "Web (text)", so API ``web`` is the
 matching organic denominator. The impressions column is still found by header name
 (localized stems) with a positional fallback, in case a localized UI changes headers.
+Layout with clicks (verified on seoconsult.bg, 2026-12-01): every table is
+``key,Clicks,Impressions,CTR`` and Filters.csv records ``Search type,Web (text-based)``.
 """
 
 from __future__ import annotations
@@ -44,6 +48,7 @@ _EXPORT_FILES = {
 # Band labels follow the gsc-core benchmarks.
 _BANDS = (("1-3", 3.0), ("4-10", 10.0), ("11-20", 20.0), ("21+", float("inf")))
 _IMPRESSION_HEADERS = ("impression", "показван", "импресии", "zobrazen", "afișăr", "показы")
+_CLICK_HEADERS = ("click", "клик", "kliknut", "kliky", "clic")
 
 
 def _impressions_column(header: list[str]) -> int:
@@ -55,16 +60,45 @@ def _impressions_column(header: list[str]) -> int:
     return 1 if len(header) <= 2 else 2
 
 
+def _clicks_column(header: list[str], impressions_column: int) -> int | None:
+    """Index of the clicks column, or None for an impressions-only export (before 2026-12-01).
+
+    The first header matching a (localized) clicks stem wins, so a localized CTR label that
+    contains the same stem is never picked over the clicks column before it.
+    """
+    for index, name in enumerate(header[1:], start=1):
+        lowered = name.strip().lower()
+        if index == impressions_column or "ctr" in lowered:
+            continue
+        if any(stem in lowered for stem in _CLICK_HEADERS):
+            return index
+    # Unrecognised localized headers: the Performance layout is key, clicks, impressions[, CTR].
+    if len(header) >= 3 and impressions_column != 1:
+        return 1
+    return None
+
+
 def parse_genai_rows(text: str, key_name: str) -> list[dict]:
-    """Parse a Generative AI export CSV into ``{key_name, ai_impressions}`` rows."""
+    """Parse a Generative AI export CSV into ``{key_name, [ai_clicks,] ai_impressions,
+    [ai_ctr]}`` rows; the click fields appear only when the export has a clicks column."""
     reader = csv.reader(io.StringIO(text))
     header = next(reader, None) or []
     column = _impressions_column(header)
+    clicks_column = _clicks_column(header, column)
     rows: list[dict] = []
     for record in reader:
         if len(record) <= column or not record[0].strip():
             continue
-        rows.append({key_name: record[0].strip(), "ai_impressions": int(_number(record[column]))})
+        impressions = int(_number(record[column]))
+        row: dict = {key_name: record[0].strip()}
+        if clicks_column is not None and len(record) > clicks_column:
+            clicks = int(_number(record[clicks_column]))
+            row["ai_clicks"] = clicks
+            row["ai_impressions"] = impressions
+            row["ai_ctr"] = f"{(clicks / impressions * 100) if impressions else 0:.2f}%"
+        else:
+            row["ai_impressions"] = impressions
+        rows.append(row)
     return rows
 
 
@@ -210,7 +244,8 @@ def genai(
 ) -> None:
     """Parse a Generative AI report export (AI Overviews + AI Mode) for SITE_URL.
 
-    EXPORT is the downloaded zip, its extracted folder, or one CSV from it.
+    EXPORT is the downloaded zip, its extracted folder, or one CSV from it. Exports with
+    clicks (since 2026-12-01) add ai_clicks and ai_ctr; AI clicks are part of Web clicks.
     """
     text, _ = _read_export_file(export, _EXPORT_FILES[grouping])
     rows = parse_genai_rows(text, grouping)

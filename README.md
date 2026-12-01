@@ -20,16 +20,18 @@ skills.
 - **Everything as JSON.** `--format json` on any command → feed rankings, CTR, and
   impressions into scripts, notebooks, or LLM prompts without scraping the UI.
 - **Search Analytics done right.** Query by `query`, `page`, `country`, `device`,
-  or `date`, with repeatable AND-combined `--filter` expressions.
+  `date`, or Google's branded / non-branded split (`brandedClassification`), with
+  repeatable AND-combined `--filter` expressions. `--search-type webMultimodal`
+  returns Google Lens / Circle to Search traffic.
 - **URL Inspection & sitemaps.** Check index coverage for any URL and list/submit/
   delete sitemaps.
 - **Multi-profile auth.** OAuth2 *and* service accounts, with per-site
   auto-detection - juggle many client properties from one config.
 - **Table / CSV / JSON** output for humans and machines alike.
-- **The data the API leaves out.** Google Lens / Circle to Search traffic
-  (Web: multimodal) and the Generative AI report (AI Overviews + AI Mode) exist
-  only as UI exports. `gsc multimodal` and `gsc genai` parse those exports and
-  join them with API numbers for the same dates.
+- **The data the API leaves out.** The Generative AI report (AI Overviews + AI
+  Mode) exists only as a UI export. `gsc genai` parses it and joins it with API
+  numbers for the same dates. `gsc multimodal` parses older Web: multimodal
+  exports (the API serves that data since 2026-11-16).
 
 ## Install
 
@@ -62,7 +64,7 @@ e.g. `--filter 'query contains running shoes'`.
 | `gsc auth` | `login`, `add-profile`, `list/remove-profile`, `status` |
 | `gsc sites` | List and inspect verified properties |
 | `gsc query` | Search Analytics (clicks, impressions, CTR, position) |
-| `gsc inspect` | URL Inspection API - index/coverage verdict for a URL |
+| `gsc inspect` | URL Inspection API - index/coverage verdict, crawler, sitemaps, referring URLs and rich results for a URL; `--urls-file` inspects a list within the 2,000/day, 600/min quota |
 | `gsc sitemaps` | `list`, `get`, `submit`, `delete` |
 | `gsc multimodal` | Parse a Web: multimodal export; `--compare` adds the camera share per page |
 | `gsc genai` | Parse a Generative AI report export; `--compare` adds the AI lift index per page |
@@ -84,6 +86,12 @@ and average position, plus `ai_lift`: the page's share of AI impressions divided
 its share of organic impressions. Above 1, AI uses the page more than its organic
 weight would suggest. Pages with fewer than 100 AI or 1,000 organic impressions are
 marked `qualified: false`, because small numbers give silly ratios.
+
+Since 2026-12-01 the report also shows clicks and CTR; on the property we checked,
+the clicks go back to the first days of the report. `gsc genai` then adds
+`ai_clicks` and `ai_ctr` to every row, and an older impressions-only export parses
+as before. AI clicks are already counted in the Web clicks of the Performance
+report, so never add them on top.
 
 Add `--bands` to see how AI impressions split across position bands (1-3, 4-10,
 11-20, 21+). On the sites we have checked so far, most AI visibility sits on pages

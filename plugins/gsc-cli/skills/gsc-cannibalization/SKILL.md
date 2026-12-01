@@ -41,7 +41,21 @@ Group the rows by `query` and collect the pages under each:
 - For each cannibalized query, rank its competing pages by clicks/impressions and
   identify the likely "primary" (best position + most clicks).
 - Estimate severity by total impressions at stake and how close the competing pages'
-  positions are (closer = worse split).
+  positions are (closer = worse split). Put numbers on "close" (added 204, 2026-11-04,
+  SEO Myaso CC 4.3 `mapping-and-cannibalization.md`; the author's thresholds, one demo site
+  with 31 conflicts): (a) the second URL holds >= 15% of the query's impressions; (b) the
+  average positions differ by < 3, counted only when the second URL has >= 5% of
+  impressions, so one or two stray impressions cannot turn a low conflict into a sharp one.
+  Both = high, one = medium, none = low.
+- Two false conflicts to take out before ranking them: (1) **every** URL with >= 5% of the
+  impressions sits in the top 3 - usually sitelinks or a double listing (GSC reports
+  sitelinks as separate pages at the main result's position); name the query, check it by
+  eye, do not plan a merge. (2) A URL outside the current inventory (GSC pages from the last
+  14 days ∪ sitemap ∪ crawl, compared by host + path, case- and percent-encoding-insensitive):
+  an old address Google still remembers after a move, a deleted page, or a live page the
+  inventory missed. Mark it "open before merging"; after a URL move such phantom pairs fade
+  on their own over ~90 days (the demo: 80 of 333 conflicts were old /blog/ vs new
+  /articles/ copies of the same posts).
 
 Ignore queries where one page clearly dominates (others are negligible).
 
@@ -111,6 +125,10 @@ hidden-intent shares = keep both and differentiate; near-total overlap = genuine
 duplication.
 Judge the **whole query pool, not one query** (Artur Ferreira, LinkedIn, 2026-10): if each URL owns its own set of queries and they meet on one or two, merging kills reach; it is a problem only when both keep colliding across the queries they exist for and the priority URL never settles. URL rotation on a single query is a signal to look, not proof - positions move for many reasons. Measure first, merge second.
 
+**Intended URL per query (added 2026-11-28).** For the money queries keep a short map query ->
+intended URL. Flag a query when the top page in GSC (page dimension, not a tracker's position)
+differs from the intended URL for two weeks or more, then read it with the whole-pool rule above.
+
 **Why this skill is GSC-native.** Detecting the same split from a rank tracker
 (count how many of a site's URLs surface in the top 100 for a query) got more
 expensive and less complete after Google removed the `&num=100` SERP parameter
@@ -118,6 +136,41 @@ expensive and less complete after Google removed the `&num=100` SERP parameter
 query+page report has no such ceiling and reports every URL that earned
 impressions, so prefer it as the primary detector; reserve a rank tracker for
 confirming the live SERP position of the URLs GSC already flagged.
+
+## Content-level check: pages that do not share queries yet
+
+(added 2026-11-19; method from Addonist's free Content Cannibalization Tool, an open-source
+Streamlit app on OpenAI embeddings, read on its own page. Its companion Google Sheets text
+extractor is not needed here.) The query+page pull only sees pages that already earn
+impressions on the same query. Two near-identical pages can stay apart in GSC: one is new or
+not indexed, Google folded one into the other as a duplicate, or they split the topic across
+different wordings so no single query shows both. Check content, not queries, before a launch,
+after a migration or content import, and on template-heavy sites (locations, programmes,
+events, products).
+
+1. **Text.** Get each page's main text with
+   `python "$HOME/.claude/skills/seo/scripts/render_page.py" <url> --mode auto --json`
+   (`extracted_text`; it renders JavaScript and records the redirect chain). Compare final
+   URLs only, and drop pages whose text is very short or unrelated to the page: a 200 can be a
+   bot challenge.
+2. **Strip what most pages share.** Split each text into lines and remove the lines that
+   appear on most pages (our default: more than half), such as menus, footers, cookie banners
+   and CTA blocks that survive extraction. Compare what is left; otherwise every page looks
+   similar to every other.
+3. **Two scores per pair.** Meaning: cosine similarity of embeddings of the remaining text
+   (any general-purpose model, one model per run, as in
+   `seo-cluster/references/vector-preclustering.md`; long pages get trimmed to the model's
+   input limit, so list them). Wording: word overlap (Jaccard) on the full text. High on both
+   means the same content (duplicate or near-duplicate); high meaning with low overlap means
+   the same topic written twice in different words. No cut-off is validated: report the pair
+   counts at several levels (the tool shows 80, 85, 88, 90, 95 and 98%) and read the closest
+   pairs first.
+4. **Template pages apart.** Pages that match mainly through a shared template, with little
+   text of their own (a city or a date swapped in), go to their own group. That is a thin
+   template problem, not a merge decision between two articles.
+5. **The score does not pick the keeper.** For each group, pull each page's clicks and queries
+   from GSC and the links pointing at it, then use the resolutions in this skill (consolidate +
+   301, differentiate, noindex,follow), with `latent-intent` Сценарий Е for a close pair.
 
 ## The reverse case: one URL, several intents (split candidates)
 
@@ -159,5 +212,35 @@ page under its own hypotheses instead of merging.
 (added 2026-08-23, after rampstackco/claude-skills, MIT; numbers are the author's heuristics, unverified)
 
 - Beyond consolidate / differentiate / redirect, a fourth option: **noindex,follow + self-canonical** on the secondary page when it must exist for UX or business reasons (product variant, utility page) but should not rank. Keep its canonical pointing at itself - canonical and noindex do different jobs, and cross-canonical plus noindex sends mixed signals. Confirm in GSC after about a week that the noindex took; keep the page fully functional for users.
+- **Cross-template canonical is a gamble, not a fix** (added 2026-10-22, Matthew Mellinger via an EN retelling; two cases where a service page was canonicalised to the homepage and the homepage won the query). `rel="canonical"` is a hint meant for duplicate or near-duplicate pages; between different templates Google often ignores it. When Google does honour it, the losing page leaves the index with **all** of its queries, not only the contested one. Before using it, pull every query the losing page earns in GSC (`gsc query ... --dimensions query --filter 'page equals <url>'`): if it carries meaningful clicks on other queries, differentiate it or move that content instead. Check in URL Inspection after 2-4 weeks which URL Google chose as canonical.
 - After any resolution, monitor 60 days: canonical URL rank on the query (should stabilize and improve), merged/redirected URLs dropping out (expected), cluster impressions + clicks rising, zero internal links left to deprecated URLs.
 - If the canonical has not improved by day 60, recheck in order: do the redirects fire (test 5 random old URLs); is another page on the site still competing for the query; is the canonical strong enough on its own against the top results.
+
+### When the homepage, a category and a subcategory all have to stay
+
+(added 2026-11-30, from a Sape blog case, 30.11.2026, Roman Mikhalchuk: a boat-motor shop,
+130 commercial queries, Yandex first; vendor content, positions from a rank tracker only,
+no traffic or sales)
+
+301, canonical and noindex do not apply when the URLs swapping for one cluster are the
+homepage, the category and a subcategory the shop needs. In the case the relevant URL
+changed between rank checks (homepage 49 queries, subcategory 38, category 9). Rewriting
+the category, weakening the homepage text and moving the category text onto the homepage
+did nothing. Returning the cluster to the URL that had ranked for it before took the
+homepage out of the cluster within about 10 days; the category and the subcategory kept
+swapping. Order for us:
+
+1. Find the URL that held the cluster before, in GSC (16 months, `query` + `page` for the
+   cluster's head terms), before rewriting anything. Ask the client only when GSC does not
+   reach back far enough.
+2. Take the head term off the pages that should not win: the homepage title, H1 and text,
+   and the anchors of menu, breadcrumb and in-text links that send the head term to the
+   subcategory. Internal anchors with the exact head term go to the target only.
+3. Measure by the number of cluster queries landing on each URL per week
+   (`--dimensions query,page,date`), not by average position, and check again in season:
+   in the case the subcategory took 72 of the 130 queries back in summer.
+
+The case then held the category with two waves of paid Sape articles, all with exact
+commercial anchors, while behavioral-factor manipulation was also running; the second wave
+went live the day the December 2025 core update started. That part is a link scheme under
+Google's spam policies and is not part of the method here.

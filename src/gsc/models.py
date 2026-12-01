@@ -52,12 +52,17 @@ class SearchAnalyticsResponse:
 
     rows: list[SearchAnalyticsRow] = field(default_factory=list)
     response_aggregation_type: str = ""
+    # Google fills this only for dataState "all" grouped by date: the first day whose
+    # data is still incomplete. The last complete day is the day before it.
+    first_incomplete_date: str = ""
 
     @classmethod
     def from_api(cls, data: dict) -> SearchAnalyticsResponse:
+        metadata = data.get("metadata") or {}
         return cls(
             rows=[SearchAnalyticsRow.from_api(r) for r in data.get("rows", [])],
             response_aggregation_type=data.get("responseAggregationType", ""),
+            first_incomplete_date=metadata.get("firstIncompleteDate", ""),
         )
 
 
@@ -119,6 +124,9 @@ class IndexStatus:
     google_canonical: str = ""
     user_canonical: str = ""
     last_crawl_time: str = ""
+    crawled_as: str = ""
+    sitemaps: list[str] = field(default_factory=list)
+    referring_urls: list[str] = field(default_factory=list)
 
     @classmethod
     def from_api(cls, data: dict) -> IndexStatus:
@@ -131,7 +139,58 @@ class IndexStatus:
             google_canonical=data.get("googleCanonical", ""),
             user_canonical=data.get("userCanonical", ""),
             last_crawl_time=data.get("lastCrawlTime", ""),
+            crawled_as=data.get("crawledAs", ""),
+            sitemaps=list(data.get("sitemap", [])),
+            referring_urls=list(data.get("referringUrls", [])),
         )
+
+
+@dataclass
+class RichResultIssue:
+    """One issue reported for a rich-result item."""
+
+    severity: str = ""
+    message: str = ""
+
+    @classmethod
+    def from_api(cls, data: dict) -> RichResultIssue:
+        return cls(severity=data.get("severity", ""), message=data.get("issueMessage", ""))
+
+
+@dataclass
+class RichResultItem:
+    """One detected rich-result item (``richResultsResult.detectedItems[]``, flattened).
+
+    Each API ``DetectedItems`` group holds one rich result type and several named
+    items; this model keeps one row per named item with its type.
+    """
+
+    rich_result_type: str = ""
+    name: str = ""
+    issues: list[RichResultIssue] = field(default_factory=list)
+
+
+@dataclass
+class RichResults:
+    """The rich-results part of a URL inspection (``richResultsResult``)."""
+
+    verdict: str = ""
+    items: list[RichResultItem] = field(default_factory=list)
+
+    @classmethod
+    def from_api(cls, data: dict) -> RichResults:
+        items: list[RichResultItem] = []
+        for group in data.get("detectedItems", []):
+            rich_type = group.get("richResultType", "")
+            for item in group.get("items", []):
+                items.append(
+                    RichResultItem(
+                        rich_result_type=rich_type,
+                        name=item.get("name", ""),
+                        issues=[RichResultIssue.from_api(i) for i in item.get("issues", [])],
+                    )
+                )
+        return cls(verdict=data.get("verdict", ""), items=items)
 
 
 @dataclass
@@ -140,14 +199,17 @@ class InspectionResult:
 
     inspection_result_link: str = ""
     index_status: IndexStatus | None = None
+    rich_results: RichResults | None = None
 
     @classmethod
     def from_api(cls, data: dict) -> InspectionResult:
         result = data.get("inspectionResult", data)
         index_status_data = result.get("indexStatusResult")
+        rich_results_data = result.get("richResultsResult")
         return cls(
             inspection_result_link=result.get("inspectionResultLink", ""),
             index_status=(IndexStatus.from_api(index_status_data) if index_status_data else None),
+            rich_results=(RichResults.from_api(rich_results_data) if rich_results_data else None),
         )
 
 

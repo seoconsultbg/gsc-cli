@@ -51,16 +51,17 @@ list` if unspecified).
        --dimensions device
    ```
 
-6. Multimodal (image-as-query) share - only if the user has a UI export for the same
-   window (Search type -> Web -> Multimodal -> Export; the API cannot filter it, see
-   `gsc-core`). Ask for it on image-heavy sites (e-commerce, travel, local, products):
+6. Multimodal (image-as-query) share - from the API for the same window (`webMultimodal`,
+   available since 16.11.2026, see `gsc-core`). It matters on image-heavy sites
+   (e-commerce, travel, local, products):
 
    ```bash
-   gsc --format json multimodal "<SITE_URL>" <EXPORT.zip> --compare \
-       --start-date <START> --end-date <END>
+   gsc --format json query "<SITE_URL>" --start-date <START> --end-date <END> \
+       --search-type webMultimodal --dimensions page
    ```
 
-   Without an export, say so in the report instead of skipping silently.
+   Group only by page, country, device or date (grouping by query returns HTTP 400). An
+   older UI export still parses with `gsc multimodal "<SITE_URL>" <EXPORT.zip> --compare`.
 
 ## Analysis
 
@@ -71,11 +72,31 @@ list` if unspecified).
 - **Top queries/pages:** which drive the most clicks; flag high-impression /
   low-position (11–20 striking distance) and page-1 / low-CTR rows per `gsc-core`.
 - **Device:** clicks/CTR/position by device; call out underperformance (often
-  mobile).
-- **Multimodal (if exported):** property-level camera share of Web impressions; top
+  mobile). For a per-page view, pull `--dimensions page,device` and flag pages
+  with at least ~100 impressions on each device where the mobile position is 5+
+  worse than desktop (mobile rendering or content problem - check the mobile
+  render). Treat a CTR-only gap with caution: mobile CTR is structurally lower
+  (zero-click, SERP features), so it is a weak signal on its own.
+- **Brand vs non-brand** (updated 2026-11-17): first Google's split, `-d brandedClassification`
+  (`gsc-core`); the two classes sum to the property total, anonymized queries included. No
+  rows means the property is not eligible or the window starts before 2026-02-21: then total
+  the brand queries with a regex filter (`--filter 'query includingRegex <brand|misspellings>'`),
+  not by summing a row-capped pull. Name the definition used (Google's class or our word list)
+  and report the non-brand share of clicks. Any "healthy share" cut-off is a judgment call -
+  say which one you use and why for this site.
+- **Multimodal:** pull `--search-type webMultimodal` for the same window (API since
+  16.11.2026; `gsc multimodal` only for exports already on disk). Report the camera share
+  of Web impressions = webMultimodal / (web + webMultimodal); top
   pages by multimodal impressions; pages where multimodal `ctr` is far below
   `text_ctr` (image matches, click is lost) - route to `seo-images` / `ecommerce-optimization`.
 - **Quick wins:** 3–5 striking-distance or low-CTR opportunities.
+
+- **Local pages: four query baskets** (DrMax §5.7.2). For a branch or city page split its
+  queries into "service + place", "service without a place name", "staff name (+ place)" and
+  "address / directions / phone". Growth only in the last basket means the page serves
+  existing customers and brings no new ones.
+- **New-page cohort.** Report pages first published in the last 90 days separately, so their
+  launch growth does not hide decline on mature pages.
 
 ## Presentation
 

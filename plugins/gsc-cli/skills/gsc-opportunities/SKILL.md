@@ -31,7 +31,13 @@ Window: `END = today − 3`, `START = today − 31` (28 days, or as specified).
 
 ## Analysis
 
-Classify each query (parse `position` as float, `ctr` from its `"x.xx%"` string):
+Rank opportunities by **potential clicks**, not by impressions alone: impressions x
+(expected CTR for the position - actual CTR), using the comparison-group CTR below.
+Weight business-critical URLs up (pricing, contact, quote, booking, service pages and
+their local-language equivalents) so a smaller gap on a money page can outrank a large
+one on a blog post.
+
+Classify each query (`position` is a float; use `ctr_value`, the numeric fraction, not the `"x.xx%"` string):
 
 - **Striking distance:** `position` 11–20 with high impressions — small ranking gains
   push to page 1. Highest priority. Within this bucket, rank a query that ALREADY
@@ -67,9 +73,8 @@ Classify each query (parse `position` as float, `ctr` from its `"x.xx%"` string)
   Only low CTR that clears the floor AND the live-page check (below) is a real
   opportunity.
   Ground the diagnosis in the live SERP as well as in our page: pull the current
-  top-10 snippets for the query (`dataforseo-research serp`, or Climby
-  `climby_serp_benchmark` / `climby_rank_tracker_aio_gap` when the keyword is
-  tracked) and note what the competing snippets carry - ratings, FAQ/sitelinks,
+  top-10 snippets for the query (`dataforseo-research serp`) and note what the
+  competing snippets carry - ratings, FAQ/sitelinks,
   year, price - and whether an AI Overview sits above the results. A CTR gap at a
   good position against rich competitor snippets or under an AIO is a
   format/feature gap (`seo-schema`, `ai-visibility-tracking` Step 6), not a
@@ -170,7 +175,7 @@ carries the intent even when the topic looks commercial:
 |---|---|
 | how to, DIY, tutorial, ideas, examples (BG: как да, съвети, примери) | TOFU |
 | what is, types of, X vs Y concepts (BG: какво е, видове) | TOFU |
-| best, top, review, alternative to (BG: най-добър, топ, ревю, алтернатива) | MOFU |
+| best, top, review, alternative to, reddit, forum (BG: най-добър, топ, ревю, алтернатива, мнения, отзиви, форум; SK: najlepší, recenzie, skúsenosti, názory; RO: cel mai bun, păreri, recenzii) | MOFU |
 | pricing, buy, quote, custom, near me (BG: цена, купи, оферта, до мен) | BOFU |
 | [brand] + product, free shipping, location modifiers | BOFU |
 | [brand] + cancel, refund, return, complaint, contact, phone, login, not working, warranty, track order (BG: отказ, прекратяване, връщане, рекламация, оплакване, телефон, контакт, вход, не работи, гаранция, къде е поръчката) | Friction - not a funnel stage |
@@ -186,6 +191,12 @@ or a product/pricing page (BOFU)? Only after the stage is set, group by shared
 topic/root term. Sorting the clusters BOFU-first turns the report into a
 priority list by money, not by volume - and the BOFU/MOFU clusters are the
 prompt-инвентар seeds for `ai-visibility-tracking`.
+
+For a product category, add a second axis inside MOFU/BOFU: the buyer's doubt (size and
+dimensions, compatibility, what is in the box, warranty and returns, comparison with a named
+rival). Set the doubt clusters against add-to-cart rate per category: a large doubt cluster
+with weak conversion names the data block the whole category template is missing (DrMax,
+SEO Monstr 2027 §5.7.5). Spot-check 25-30 rows per cluster before acting on an LLM grouping.
 
 ## Intent, weighted by CTR (do this before writing any title)
 
@@ -235,6 +246,15 @@ H1 and H2 list. Then:
 
 Suggestions not grounded in the fetched page state are guesses — do not present them.
 
+**Snippet-to-first-screen contract** (DrMax, SEO Monstr 2027 §3.6.4; the 150-200 words are
+his heuristic). Every number, artifact or format a proposed title or description promises
+(14 models, a calculator, a template, October 2026 prices) must be visible above the fold or
+start within the first ~150-200 words, or be one visible jump link away; otherwise the
+rewrite buys clicks that bounce. When an AI Overview sits above the result, read it first: a
+title promising a summary the AIO already gives will not win the click, so promise what the
+AIO cannot reproduce (own measurements, a working calculator, a downloadable template,
+current stock and prices), and only if the page has it.
+
 ### Two title variants, sourced from click-earning vocabulary
 
 Do not invent title vocabulary. Give TWO variants per page and let the client pick:
@@ -250,6 +270,19 @@ Do not invent title vocabulary. Give TWO variants per page and let the client pi
 
 Present both against the current title, with the CTR-weighted intent sentence above
 them so the choice is reasoned, not aesthetic.
+
+**Guard: query words go into one phrase, never a tail of queries** (added 2026-10-19,
+after a RU Telegram post attributed to Mike King: "append the top three GSC queries to
+the end of the title past 60 characters for +10-20% CTR"; the original was not found
+and the CTR figure is unverified). Variant A uses the query vocabulary, but as one
+natural phrase in which each word appears once. Do not append two or three raw queries
+after a separator ("... | buy X | X price | X Sofia"). Google's title link doc (checked
+live 19.10.2026) sets no length limit, but says "Avoid keyword stuffing ... there's no
+reason to have the same words or phrases appear multiple times", because it "can make
+your results look spammy to Google and to users". The length rule above still holds: past 60
+characters is fine when the extra words qualify the buyer, not when they repeat the
+query. Never ship a different title to bots and users; that is cloaking (see
+`seo-technical`, "Title or head swapped by user agent").
 
 ## Question queries (listen to where Google already places you)
 
@@ -328,6 +361,51 @@ the question.
 Small sites often have only a handful of branded friction rows, many of them below
 GSC's anonymisation threshold. Report the count you actually see ("n = 4 queries,
 38 impressions"), treat it as a signal, and do not draw a trend from it.
+
+## Opinion-modifier queries (the local "+reddit")
+
+(added 2026-11-14, prompted by Edward Sturm, "How to Rank for Reddit Keywords on Your Own
+Website", podcast ep. 1223; his three-tier page method is rejected below, the GSC check is ours.)
+People who want other buyers' experience add a modifier to the query: EN `reddit`, `forum`,
+`reviews`; BG `мнения`, `отзиви`, `форум`, `бг мама`; SK `skúsenosti`, `recenzie`, `názory`,
+`diskusia`, `modrykonik`; RO `păreri`, `recenzii`, `forum`. Pull them with one regex filter:
+
+```bash
+gsc --format json query <SITE_URL> --start-date <START> --end-date <END> -d query,page \
+  --filter 'query includingRegex (?i)мнения|отзив|форум|bg-?mama|бг ?мама|skúsenost|skusenost|recenzi|názor|nazor|diskusi|modrykonik|păreri|pareri|forum|reviews?|reddit'
+```
+
+Do not add Cyrillic `редит` to the pattern: it sits inside `кредит` and pulls in every credit
+query.
+
+What our properties show (GSC 15.07.2025-11.11.2026, checked 2026-11-14):
+- **The local modifiers are a large bucket.** site A 236 queries / 3 899 clicks / 34 234
+  impressions, site B 461 / 2 739 / 80 093, site C 121 / 948 / 18 192, site D
+  543 / 787 / 20 268, site E 100 / 761 / 9 097, site F 36 / 434 / 5 100. Many of the
+  top rows sit at average position 4-8.
+- **`+reddit` is almost absent outside English and earns nothing even there.** On an English-language site: 70
+  queries / 792 impressions / 0 clicks; the BG, SK and RO properties about zero. Reddit itself
+  takes those clicks. Rows that carry `-site:reddit.com` and long exclusion lists are
+  machine-generated (see "Machine-generated queries"), not demand.
+
+How to work the bucket:
+1. **Group by entity, not by modifier.** Brand, model, product, destination or procedure:
+   "dongfeng мнения", "донгфенг мнения" and "dongfeng отзиви" are one page.
+2. **Check that the ranking page holds real opinions** (live-page grounding below): the
+   client's own reviews with source and date, a summary of forum or Reddit threads with links
+   to them, pros and cons, who it does not suit, the typical complaints and how the business
+   handles them. A page that only repeats the modifier in the title, H1 or URL does not answer
+   the query: fix the content, not the title.
+3. **Opinions must be real and attributable.** Never invent reviews or turn paraphrased
+   reviews into first-person quotes (`veriscan` detects exactly that). For medical and
+   aesthetic clients, check the client's own rules on patient testimonials before quoting any.
+4. **One page per entity, linked from the entity's main page.** Never a ladder of thin
+   "intermediate" pages built to pass visitors or links on to a money page: Google's spam
+   policies name that pattern as doorway abuse ("intermediate pages that aren't as useful as
+   the final destination").
+5. **Read the position with care.** Average position on these rows moves a lot; a few clicks
+   at a low average position mean the page sometimes ranked high, not hidden demand. Set the
+   priority with the striking-distance and low-CTR rules above.
 
 ## Long-tail routing (existing page vs new content)
 

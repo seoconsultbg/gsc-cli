@@ -2,6 +2,8 @@
 name: gsc-core
 description: Always-on reference for the gsc CLI — every command and flag, how to read the JSON output, the date convention, and SEO benchmarks used by all the gsc analysis skills.
 user-invocable: false
+metadata:
+  version: "1.0.9"
 ---
 
 # gsc-core
@@ -34,6 +36,40 @@ GSC data lags ~2–3 days, so treat **end date = today − 3 days**. A "last 28 
 window is `start = today − 31`, `end = today − 3` (both `YYYY-MM-DD`). Compute dates
 from the current date before calling the CLI.
 
+**The exact last complete day** (added 195, 2026-11-04, SEO Myaso CC 4.5/4.6/4.8; field
+documented in Google's searchanalytics.query reference). With `--data-state all -d date`, the
+API returns `metadata.firstIncompleteDate`, and `gsc query` prints it on stderr as
+`firstIncompleteDate: YYYY-MM-DD` (stdout stays the JSON rows). The last complete day is the
+day before it; use that as the end date when it is later than today - 3 (live check
+04.11.2026 on seoconsult: first incomplete 2026-11-03, so the last complete day was
+today - 2). Without the field, keep today - 3.
+
+**GSC days are Pacific Time** (added 2026-11-09; Search Analytics API reference: start and
+end dates are "in PT time (UTC - 7:00/8:00)", checked 09.11.2026; the Search Console help
+says the same for the reports). A GSC day therefore runs 10:00 to 10:00 the next day in
+Bulgaria and 09:00 to 09:00 in Slovakia, while GA4 counts midnight to midnight in the
+property's time zone and server logs use the server's clock. For one to three weeks around
+the clock changes (the US moves on the second Sunday of March and the first Sunday of
+November, the EU on the last Sundays of March and October) the gap is one hour shorter.
+Consequences:
+- A day-by-day join of GSC with GA4 or with access logs does not line up: about 40% of each
+  GSC day lands in the next local day. Compare weekly or longer windows, or shift one side,
+  and say which.
+- A change made before 10:00 Bulgarian time (09:00 Slovak) falls into the PREVIOUS GSC
+  day. Convert the deploy or incident time to PT before marking it on a GSC chart.
+- A one-day spike or drop that GA4 shows on the next day is usually the shift, not a
+  tracking fault.
+
+**Day-row hygiene before any average or median:**
+- A day row with `impressions: 0` carries `position: 0` (8 of 10 such rows in a saved
+  seoconsult-it-com series). Drop it before averaging position; a 0 is not "position 0".
+- Days with no data are usually omitted by the API (Google: "any days without data are
+  omitted"), so both shapes occur. Fill missing days as zero for clicks and impressions,
+  with no position and no CTR (0 of 0 is not 0%; plot it as a gap), before a weekly sum or a
+  day count.
+- A series whose last row ends more than 5 days before the last complete day is a broken
+  export or a dead property, not a traffic fall: say so instead of comparing it.
+
 ## Command reference
 
 ### Global options (before the subcommand)
@@ -49,8 +85,8 @@ from the current date before calling the CLI.
 ### `gsc query <SITE_URL>`
 Search Analytics. Options:
 - `--start-date YYYY-MM-DD` (required), `--end-date YYYY-MM-DD` (required)
-- `--dimensions, -d` — comma list: `query,page,country,device,date,searchAppearance`
-- `--search-type` — `web|image|video|news|discover|googleNews`
+- `--dimensions, -d` - comma list: `query,page,country,device,date,hour,searchAppearance,brandedClassification`
+- `--search-type` - `web|image|video|news|discover|googleNews|webMultimodal`
 - `--filter 'DIM OP EXPR'` — repeatable, AND-combined (e.g. `'query contains shoes'`,
   `'page equals https://x/p'`). Operators: `equals`, `notEquals`, `contains`,
   `notContains`, `includingRegex`, `excludingRegex`.
@@ -59,7 +95,10 @@ Search Analytics. Options:
 - `--data-state all|final` — `all` includes fresh (incomplete) data.
 
 Each row: `{<dimensions...>, clicks, impressions, ctr, position}`. `ctr` is a string
-like `"3.45%"`; `position` is a float rounded to 1 decimal (lower = better).
+like `"3.45%"`; `position` is a float rounded to 1 decimal (lower = better). JSON output
+(since 2026-11-26) also carries `ctr_value`, the API's own fraction (`0.0345`), and, with
+`-d page`, `page_decoded`, the page URL without percent-encoding. Use those instead of
+parsing the string or decoding by hand.
 
 **`--search-type` defaults to `web`, which excludes Discover.** Discover is a
 separate surface with its own totals, so a site that gets meaningful Discover
@@ -77,32 +116,143 @@ movement is there instead. Two things make it easy to misread:
 
 Same applies to `news`/`googleNews` on publisher properties.
 
-**Web: multimodal is UI/Export only - the API cannot filter it** (added 2026-09-24;
-Google Search Central blog "web-multimodal-in-sc", rolling out globally from 24.09.2026).
-Search type -> Web now splits into **Text-based** and **Multimodal** (the query is an
-image: Lens, Circle to Search, image upload, Chrome "Search this image"). Also shown in
-the Generative AI features report. Verified 24.09: the API discovery doc (rev 20260923)
-has no such `type` or `searchAppearance` value and guessed values return HTTP 400.
+**Reading a Discover series** (added 2026-10-19, from MOAB's google-discover-audit v2.5,
+kept locally; their conventions, not Google rules
+unless marked):
+- **Never cut spikes.** A few days can carry half the period, and that is the surface, not an
+  anomaly. Report the period total next to the median day, the top-10 days with their share,
+  and fixed day buckets (0 / 1-99 / 100-999 / 1,000-9,999 / 10,000+). No "typical day without
+  peaks" metric. Exclude a date only for a GSC reporting anomaly, and show both versions.
+- **Compare the same calendar months** (summer vs summer), total and median side by side; a
+  period in which the site was not yet in the feed stays out of the comparison.
+- **No report is not zero.** Google shows the Discover report only above a minimum impression
+  threshold, and single rows can be hidden too, so page rows do not sum to the property total;
+  take shares from a `-d date` totals query.
+- **Zero-fill before analysing.** The API omits days with no impressions; treat a missing date
+  as zero only for Discover and say so, or a full outage reads as "no data".
+- **Off-feed episode** (MOAB default): 7+ consecutive days below 10% of the median of the 28
+  days before the start (baseline fixed at the start, ignored if it is under 20 clicks a day);
+  the return is the first of 3 days in a row at 50% of baseline or more. Run the same rule on
+  the web series: an episode on both surfaces at once and one on Discover alone are different
+  findings.
+- **Feb 2026 Discover core update** (5-27.02.2026; locally relevant sites, less clickbait,
+  topic-level expertise) was released for English-language users in the US only. As of
+  19.10.2026 the Search status history shows no expansion, so do not cite it for BG/SK sites
+  without a newer announcement (developers.google.com/search/blog/2026/02/discover-core-update).
+
+**Impressions logging error, 13.05.2025-27.04.2026** (verified 19.10.2026 on Google's "Data
+anomalies in Search Console" page): clicks were not affected, but impressions, CTR and
+average position were logged wrongly for the whole window, and the fix shows as a drop in
+impressions. Any comparison whose two periods straddle that window (YoY,
+pre/post core baselines, "impressions fell, CTR rose") compares broken numbers with clean ones:
+compare clicks, and flag impressions/CTR/position as not comparable.
+
+**Bot click spikes, 31.10-02.11.2026** (added 2026-11-07; Marie Haynes, Search Engine Journal
+"November Click Spikes In Google Search Console Are Bot Traffic", read at source; Search Engine
+Roundtable 42448; Google has not commented and a logging bug is not ruled out). Signature: clicks
+jump 2-6.5x for one to three days while impressions and positions stay flat; almost all of it
+on desktop with mobile flat; pages at positions 11-55 suddenly get 45-100% CTR; queries log 1
+click / 1 impression, often as clusters of reworded variants of one question; sometimes the
+whole jump comes from one country. Before any report or comparison that covers those days:
+1. `-d date,device --data-state all`, compared with the same weekdays of the previous 2-3
+   weeks (the wave started on a Monday, so a weekday effect looks like a spike against a week
+   that includes a weekend): a desktop-only jump with flat mobile is the first sign.
+2. `-d country`: a country with a sudden CTR far above the site's norm. Check its history
+   first; a country that has always behaved that way is a separate question, not this wave.
+3. `-d page`: pages with position > 10, clicks >= 3 and CTR >= 20%, against the same test on
+   the week before. Use `ctr_value` from the JSON output (`ctr` is a text percentage).
+4. GA4 organic landing-page sessions for the same pages and days: GSC clicks up with sessions
+   flat means the clicks are not people. GSC days are Pacific Time, so compare the spike
+   days together with the next local day (see Date convention).
+If it fits: annotate the dates, exclude the affected page or country with a top-bar filter, or
+show the mobile trend as the clean line; never report it as growth or use it as a baseline.
+
+**Web: multimodal - in the API since 16.11.2026** (added 2026-09-24, corrected 2026-11-17;
+Google Search Central blog "web-multimodal-in-sc" 24.09.2026 and "New filtering and reporting
+capabilities in the Search Analytics API" 16.11.2026). Search type -> Web splits into
+**Text-based** and **Multimodal** (the query is an image: Lens, Circle to Search, image upload,
+Chrome "Search this image"). Also shown in the Generative AI features report.
 **API `web` = UI "Web (text)" and EXCLUDES multimodal** (verified on a Bulgarian e-commerce property,
 2026-06-22..09-21: API 14,108 clicks / 468,429 impr = UI Web (text) to the unit; UI
-`search_type=WEB` is itself labelled "Web (text)"; Web (multimodal) = 60 / 1,219 on
-top, UI URL param `search_type=WEB-MULTIMODAL`). Consequences:
-- **Every API-based analysis misses camera traffic** - it is additive, not hidden
-  inside `web`. Total Web visibility = text (API) + multimodal (export).
-- **No queries.** The UI shows "No query data for multimodal web search". It does not
-  touch the query-anonymization gap (that gap is computed inside text-based `web`).
-- **Getting it in:** in the UI pick Search type -> Web -> Multimodal, Export (zip),
-  then `gsc multimodal` (below). Record the exact dates of the export.
-- **Re-check the API** whenever the discovery revision changes; if a type appears, `--search-type` passes it straight
-  through and the export step becomes unnecessary.
+Web (multimodal) = 60 / 1,219 on top). Consequences:
+- **Get it with `--search-type webMultimodal`.** Verified 17.11.2026 on a car-dealer site:
+  01.10-14.11 = 142 clicks / 2,716 impr, position 1.8; history goes back to at least
+  2026-06-22 (earlier dates return 0). Total Web visibility = `web` + `webMultimodal`, two
+  calls; every analysis that reads only `web` still misses camera traffic.
+- **No queries and no brand split.** `webMultimodal` grouped by `query` or by
+  `brandedClassification` returns HTTP 400 ("Request for WEB_MULTIMODAL cannot be grouped
+  by query"). Use `page`, `country`, `device`, `date`. It does not touch the
+  query-anonymization gap (that gap is computed inside text-based `web`).
+- **UI export path:** `gsc multimodal` (below) stays for exports already on disk; new
+  reports use the API.
+
+**Brand / non-brand split: `brandedClassification`** (added 2026-11-17; Google Search Central
+blog 20.11.2025 "Introducing the branded queries filter" and 16.11.2026 API update; API
+reference last updated 2026-11-16; checked live 17.11.2026). Google's own AI classification:
+the brand name in all languages, typos, and queries for a unique product or service of the site
+without the brand name. Values `BRANDED` / `NON_BRANDED`; group with `-d brandedClassification`
+or filter with `--filter 'brandedClassification equals BRANDED'` (only `equals` works). Grouping
+by `query` together with that filter works and lists the queries in one class.
+- **Prefer it to a regex where it exists:** the two classes sum to the property total to the
+  unit (a car-dealer site, 01.10-14.11: 9,931 + 33,762 = 43,693 clicks), so it covers anonymized
+  queries, which no `query includingRegex` filter can see.
+- **Data starts 2026-02-21.** Earlier dates return no rows, so a year-over-year brand split
+  is possible only from 02.2027.
+- **Eligibility:** top-level properties only (a Domain property or a URL-prefix property at the
+  root: two of our root URL-prefix properties return data), not path or
+  subdomain properties, and only with enough query volume. A property that is not eligible
+  gets empty rows, not an error; `gsc query` then prints a note on stderr. Fall back to the
+  regex method (`gsc-analyze`).
+- **Never with a `query` filter.** Google returns HTTP 400 ("Branded classification cannot
+  be combined with a query filter"); `gsc query` stops before the call. For one term, group
+  by `query` under the class filter and pick the rows locally, or use the regex method.
+- **Google's brand is not our word list.** For a dealer or importer Google counts the
+  manufacturer as the site's brand (a car-dealer site: `dongfeng` 2,316 clicks BRANDED, while
+  `dongfeng българия цени` and model names are NON_BRANDED). Numbers from Trackian brand
+  lists or our regex are a different definition: name the definition next to each figure
+  and never subtract one from the other (`gsc-compare`, "Same definition on both sides").
+- **The class of a query can change.** On a car-dealer site `forthing` was only NON_BRANDED
+  until 22.10.2026; from 23.10 it appears in both classes on the same dates (283 clicks
+  BRANDED, 332 NON_BRANDED over 01.10-14.11). Google says some queries may be misidentified
+  and offers no way to correct them. Before reading a period change as brand growth or a
+  non-brand loss, list the top queries of each class for both periods and look for queries
+  that moved between classes. The split has no effect on ranking (Google).
 
 **Non-ASCII page URLs come back percent-encoded.** `-d page` returns Cyrillic (and
 any non-ASCII) paths as `/%D0%B2%D1%81...`, while sitemaps, CMS exports and GSC UI
-exports give the readable form. Always `urllib.parse.unquote()` BOTH sides before
+exports give the readable form. JSON rows carry `page_decoded` for the GSC side
+(since 2026-11-26); the other list still needs `urllib.parse.unquote()`. Always unquote BOTH sides before
 joining page rows with any other URL list - otherwise those pages silently join as
 0 clicks/0 impressions and look dead (a real pruning error seen in 09.2026). The
 reverse trap: do not `quote()` a key that is already encoded when fetching it live
 (double encoding returns a false 404).
+
+**Ghost page rows: model-written variants of real URLs** (added 2026-11-10, Honey, SEO Fight
+Club "Honey Covered Ghost URLs", 20+ agency sites; checked the same day on 16 of our
+properties). `-d page` can return URLs the site never had: a real slug with a letter dropped
+or swapped, a word swapped or translated (Slovak "medzi" became "between" and "entre"), a
+foreign-script letter inside a Cyrillic slug, a dropped hyphen, a trailing backtick, an
+invented tag page. Fingerprint: 0 clicks, 1-2 impressions, position 1.0, no history before or
+after. Live they return 404 or a CMS 301 to the real page; on a CMS that resolves pages by ID
+(`~85` on one of our sites, `/news/.../350` on another) they return 200 with no canonical in the served
+HTML (a GTM-injected one shows only after rendering, so check both). Where a
+query is attached it is an ordinary short one ("injekcie na chudnutie", "does hyatt regency
+have free breakfast"), so the likeliest source is a link written by an AI Overview; Google has
+not confirmed it. On our properties there was a trickle of about one a day before, a burst from
+01.09 to 23.09.2026 (site A up to 18 a day; first and second half of September: site A
+90 and 72, site B 137 and 176, site C 17 and 39, site D 10 and 18, site E 7 and 9), and
+the trickle again in October (7, 43, 2, 2 and 1 in 01-15.10). Rules:
+- Before any list built from page rows (new pages, pages at position 1, "in GSC but not in the
+  sitemap", the page count in a client report), drop rows with 0 clicks, 2 or fewer
+  impressions and no match in the site's own URL list (sitemap or CMS export, unquoted, slash
+  and host normalized), and report how many were dropped. A window that includes September
+  2026 needs this most. `gsc-cannibalization` is safe: its 10-impression floor excludes them.
+- Detection: a candidate with difflib similarity of 0.85 or more to a real URL is a ghost;
+  open a sample live (404 or 301) before quoting a count.
+- No 301 and no new page for a ghost by default. Act only when a variant gets clicks, more than
+  a couple of impressions, or real visits in the logs (`ai-traffic-logs`, hallucinated_404).
+  A 200 on any slug variant with no canonical is a site problem (canonical to the real slug),
+  whatever produced the variant.
 
 **An empty or zero result is a failed probe until proven otherwise** (added 2026-09-25,
 Claude Code Club (2026, Duncan Rogoff); the checks are this stack's own quirks). The API
@@ -128,6 +278,20 @@ answers a wrong question with `[]` or zeros, not an error. Before reporting "no 
   excludes multimodal (above).
 - **Permission.** `permission_level: siteUnverifiedUser` sees no data; check it with
   `gsc sites get` or switch `--profile`.
+- **Truncated rows on very large properties** (added 2026-12-01; Google's "Performance report
+  (Search results): Dimensions and data groupings" help, read live 01.12.2026: Search Console
+  "stores and shows only the most important data rows", and the most complete data is in the
+  bulk export; the 2022 "deep dive" post says the row limits affect "a few very large
+  websites"). A page that GA4 or the server logs show getting Google organic visits, and that
+  URL Inspection shows indexed with its own canonical, can still read 0 in the UI and the API,
+  even with `-d page` alone. That is a reporting gap, not an indexing problem: check the bulk
+  export before saying the page has no impressions. Field case retold in 12.2026 from a private
+  SEO Slack thread (unverifiable, as are the quoted Mueller advice and a vendor's "0.2% of
+  clicks" estimate with no method): about 78k impressions and 1k clicks over 16 months that only
+  the export showed, on a property with millions of clicks a day. On small BG/SK properties this
+  is unlikely; there the cross-check is GA4 landing pages and the logs. If the export and the
+  UI or API disagree, post example URLs with the export numbers in the Search Central help
+  forum.
 
 **Pull JSON, compute in code, then reason** (added 2026-09-26, Gadeev, "Промпт-инжиниринг
 и работа с LLM", ch.12: a model reading a large table processes the visible part and
@@ -148,9 +312,34 @@ extrapolates silently). Every analysis skill follows this:
 - `get <FEEDPATH>` → one sitemap object
 - `submit <FEEDPATH>` / `delete <FEEDPATH>` (need write access)
 
-### `gsc inspect <SITE_URL> <INSPECTION_URL>`
+### `gsc inspect <SITE_URL> <INSPECTION_URL>` or `gsc inspect <SITE_URL> --urls-file FILE`
 URL Inspection → `{inspection_result_link, verdict, coverage_state, robots_txt_state,
-indexing_state, page_fetch_state, google_canonical, user_canonical, last_crawl_time}`.
+indexing_state, page_fetch_state, google_canonical, user_canonical, last_crawl_time,
+crawled_as, sitemaps[], referring_urls[], rich_results_verdict,
+rich_results:[{rich_result_type, name, issues:[{severity, message}]}]}`.
+`crawled_as` is `MOBILE` / `DESKTOP`; `sitemaps` and `referring_urls` are what Google
+knows, not an exhaustive list. Table and CSV join lists on one line.
+- **Reading `referring_urls`** (added 2026-12-01; Google's URL Inspection help, read
+  06.11.2026, and the API reference, read 10.11.2026). Google describes the referring page
+  as a page it possibly used to discover the URL. It can be indirect, two or three levels
+  above the page that actually links. An empty list does not mean there is none: the
+  information may just not be available to the tool. Read the list as a sample of likely
+  discovery pages, not as a backlink report. No cap is documented: a July 2026 pull on one
+  of our own properties returned 5 URLs for one page, among them a sitemap XML and two
+  random spam hosts, so a spam host in the list is normal and not a finding by itself.
+  Practitioners (a Russian retelling in 12.2026 of a private SEO Slack thread, disputed in
+  that same thread) say pages that point at the URL only with `rel="canonical"` or
+  hreflang, and pages that carry it as plain text, show up there too; treat that as
+  unconfirmed. Use the field when the question is where Google found a URL: an unknown
+  variant, an indexed staging copy that canonicals to production, or a foreign
+  Google-selected canonical.
+- `--urls-file FILE` (one URL per line; blank lines and `#` comments ignored, duplicates
+  dropped) → one row per URL: `url`, `status` (`ok` / `error` / `skipped`), the fields
+  above, `error`; summary on stderr. One failing URL does not stop the batch.
+- Quota (Google usage-limits page): 2,000 inspections per property per day across all
+  runs and 600 per minute. The batch throttles to 600 a minute; `--max-urls N` (default
+  and maximum 2,000) caps one run, and an HTTP 429 stops the run and marks the rest
+  `skipped`, so rerun those the next day.
 `verdict` is `PASS` / `NEUTRAL` / `FAIL`; `coverage_state` e.g. `"Submitted and
 indexed"`, `"Crawled - currently not indexed"`, `"Discovered - currently not indexed"`.
 
@@ -171,11 +360,12 @@ below `text_ctr` means the image wins the match but the page does not earn the c
 
 ### `gsc genai <SITE_URL> <EXPORT>`
 Parses an export of the **Generative AI performance report** (AI Overviews + AI Mode,
-launched 2026-06-03; UI/Export only, not in the API or BigQuery). Impressions only - no
-clicks, CTR, position or queries - and the export stops at 1,000 rows (stderr note when
-hit). Same `EXPORT` forms and `--by page|country|device|date` as `multimodal`. Zip
+launched 2026-06-03; UI/Export only, not in the API or BigQuery). Impressions, plus clicks
+and CTR since 2026-12-01 (rules below); no position or queries - and the export stops at
+1,000 rows (stderr note when hit). Same `EXPORT` forms and `--by page|country|device|date` as `multimodal`. Zip
 layout verified on a live property 2026-09-28: Pages / Countries / Devices / **Chart.csv**
-(daily - not Dates.csv) / Filters.csv, each `key,Impressions`; the report's search-type
+(daily - not Dates.csv) / Filters.csv, each `key,Impressions` (with clicks, seen on our own property 2026-12-01:
+`key,Clicks,Impressions,CTR`); the report's search-type
 filter defaults to "Web (text)", so API `web` is the matching denominator. Page rows sum
 ABOVE the property total (page-level counting), as in the Performance report.
 - `--compare --start-date D --end-date D` (page only) joins API `web` by page and adds
@@ -186,12 +376,62 @@ ABOVE the property total (page-level counting), as in the Performance report.
 - `--bands` (with `--compare`) outputs one row per position band: URL count, AI and
   organic impressions, their shares, band lift.
 
-Row: `{page|country|device|date, ai_impressions, [compare fields]}`, sorted by AI
-impressions. Read `ai_lift` only on `qualified: true` rows - small denominators give
+**Clicks since 2026-12-01** (added 2026-12-01, replaces the 2026-11-29 expectations; Google
+Search Central blog "search-generative-ai-insights" and Search Console help 16984139 (Search)
+and 16983858 (Discover), read 01.12.2026). Clicks and CTR now sit next to impressions in the
+Search generative AI report and in the Discover generative AI report, for sites globally, not
+only for the UK. `gsc genai` reads them: rows get `ai_clicks`, `ai_impressions` and `ai_ctr`
+(computed from clicks and impressions, not taken from the export's CTR text); an older
+impressions-only export still parses without the click fields. Rules:
+- AI clicks are part of the Web clicks. Google's help says the report includes data from the
+  Web search type of the Performance report, so never add AI clicks or impressions on top of
+  Web totals. Web minus AI is an estimate of non-AI Web clicks, valid only at the property
+  total and labelled as an estimate: page rows are counted differently. Checked on our own
+  property (export of 01.12.2026, 30.05-29.11.2026): on none of the 184 days did AI clicks or
+  impressions exceed API `web` for the same day.
+- AI Overviews and AI Mode are not split. Search dimensions are Pages, Countries, Dates and
+  Devices; Discover has Pages, Countries and Dates, where Pages is the canonical URL, not the
+  landing page.
+- History: Google states no start date, but on our own property the export of 01.12.2026 had
+  clicks back to 2026-06-02, the first days of the report, so the clicks were filled in for the
+  whole history. Check the first day with clicks (`--by date`) on each property before
+  comparing periods, and compare only from that day.
+- Rollout and data volume may differ by property: a property without the column is not broken,
+  and two sites are not compared until both have it.
+- `googsrc=ai-uk` (Search Engine Roundtable 01.12.2026, quoting Google; not in Google's own
+  posts): a URL parameter added when users in the UK click a link in AI Overviews, AI Mode or
+  Discover AI. Only UK traffic carries it, so a BG or SK site sees it only from UK visitors.
+  Group the parameter variants in GA4 landing pages and check them before building on it. The
+  CMA Interpretative Notes (3 June 2026, read 30.11.2026) also asked for where in the AI answer
+  the site is attributed; no such field was shown on 01.12.2026.
+- Google's own figures (blog 01.12.2026, no method): 50% of sites with daily AI impressions get
+  a higher CTR from AI features than from Search overall, and nearly a third of AI-feature clicks
+  go to a site the user had not visited from Search in the past year. Quote them as Google's
+  claims, never as a benchmark for a client.
+- **Query groups and AI impression share** (Search Console Insights, card "Generative AI
+  features", Beta, rolling out over the coming weeks): groups of semantically similar queries
+  for which the site appeared in AI features; individual queries are not shown. Impression share
+  is the share of AI responses for a group that include at least one link to the property, shown
+  only as a range (0-20% up to 80-100%) and only for groups with more than 100 impressions, so
+  small BG/SK properties may show few groups or none. It is not in the export `gsc genai` reads:
+  read it in the UI and record it by hand.
+
+Row: `{page|country|device|date, [ai_clicks,] ai_impressions, [ai_ctr,] [compare
+fields]}` (click fields only in exports with clicks), sorted by AI impressions. Read `ai_lift` only on `qualified: true` rows - small denominators give
 absurd ratios. **Lift > 1** = the page takes more AI visibility than its organic weight:
 study what it does (a directly liftable answer - how it works, limits, what next). **High
 organic, lift near 0** is usually intent (navigational, brand, corporate pages where Google
-shows no AI block), not a defect - do not "fix" it. `organic_position` is a page average
+shows no AI block), not a defect - do not "fix" it.
+Not every corporate page is low (added 2026-11-18): in Lily Ray's case (X, 22.10.2026, one
+enterprise site) the About page, a detailed company history written for people, was the
+most-shown page in the Generative AI report, with 5x the homepage's AI impressions. Check a
+strong About page before writing corporate pages off. The export has no queries, so it cannot
+say whether a page wins on brand or on category questions. Proxy: the page's own web split,
+`gsc query <SITE> -d page,brandedClassification` (or `--filter 'page equals <URL>'` with
+`-d brandedClassification`), read next to its `ai_lift`. Both forms work (checked 18.11.2026
+on a car-dealer site, 15.10-14.11: homepage 49,645 BRANDED vs 87,804 NON_BRANDED impressions).
+This is the organic split, not the split of the AI impressions.
+`organic_position` is a page average
 over all its queries, so bands are coarse; there is no query-level link. AI Mode
 impressions are ALSO counted inside the normal Web totals, so AI is not additive the way
 multimodal is. **Crawl blocks hit AI far harder than organic:** on a Bulgarian automotive site with Googlebot
@@ -200,6 +440,18 @@ ratio 16.6% -> 2.0% -> 17.0% after the fix). Run `--by date` next to API `web` b
 collapsing AI/organic ratio is an early crawl-access alarm. Method: iamveru.com "Google AI visibility and organic ranking data" (one
 travel site, Jun-Jul 2026, 891 URLs: AI impressions 0.35% at pos 1-3, 69.2% at 4-10,
 23.5% at 11-20, 6.9% at 21+; every top-100 AI URL was in the organic top 1,000).
+
+**AI Overview links share one position** (added 2026-11-06; Search Console Help "What are
+impressions, position, and clicks?", stored 19.10.2026). An AI Overview occupies a single
+position and every link in it gets that position, and a page's position for a query is its
+topmost link. So a page cited in an AI Overview above its organic result reports the
+overview's position for that query: average position can improve with no organic movement,
+and "position up, clicks flat" may be an AI Overview citation, not a ranking gain. Check the
+Generative AI report for the same page and dates before calling it a ranking change. The
+impression counts when the overview loads with the link, scrolled into view or not; a link
+that needs a click to show ("Show more") counts only after that click. AI Mode follows the
+normal results-page position rules. The Generative AI report itself has no position, so
+never quote "AI position" from it.
 
 ## History beyond 16 months: archive it yourself
 
@@ -211,6 +463,10 @@ still anonymised the same way) or run a monthly `gsc --format json query` dump p
 (`-d date,page,query`, paginated with `--row-limit 25000 --start-row`) into the client folder.
 Start on day one of the contract - history cannot be backfilled later.
 
+**Working with the export** (added 2026-11-10, Charles Meaden, MeasureFest 10.2026; mechanics and prices checked in Google's sample queries, the bulk-export help and BigQuery pricing). Position is zero-based: average = SUM(sum_position) / SUM(impressions) + 1 (`sum_top_position` in the site table); without the +1 every position reads one place too good. Anonymized queries stay in the table as a zero-length string (`query = ''`), so the anonymized share per URL or position band is one GROUP BY (his client: 83% at positions 6-10, one site, unverified). Tables are date-partitioned and billed by bytes scanned: always filter `data_date` and name only the columns you need. A typical BG/SK property costs nothing - 10 GiB storage and 1 TiB of queries a month are free (his 3-year, 617M-row dataset is 117 GB, about $2.32/month) - but a billing account is required. `ML.NGRAMS` over split queries surfaces modifier patterns in seconds.
+
+**When the export adds rows, and what it never adds** (added 2026-11-14, Radina Ivanova / Hallam, BrightonSEO 10.2026, whose slide says the export leaves the long tail "fully exposed"; checked in Google's "A deep dive into Search Console performance data filtering and limits", 10.2022, and the bulk-export launch post, 02.2023). The API returns up to 50,000 rows per day per site per search type (25,000 per request, then `--start-row 25000`), and Google says small and medium sites already get all their data through the UI, Looker Studio or the API. On a property that never reaches 50,000 rows a day (check `rows_returned` on a one-day pull), the export adds an archive, not rows. Neither path shows anonymized queries: a query stays hidden until more than a few dozen users have searched it over two to three months. For early-demand work this matters twice: the newest long-tail queries are exactly the ones still under the threshold, and a query's first appearance can mean it crossed the threshold, not that demand started that month. Measure the property's anonymized share (`gsc-ai-mode-detect`) before calling a list of rising queries complete.
+
 ## SEO benchmarks (use consistently across skills)
 
 - **Position bands:** 1–3 top; 4–10 first page; **11–20 striking distance** (the
@@ -218,6 +474,20 @@ Start on day one of the contract - history cannot be backfilled later.
 - **Expected CTR by position (web):** #1 ≈ 28%, #2 ≈ 15%, #3 ≈ 11%, #4 ≈ 8%,
   #5 ≈ 6%, #6 ≈ 4.5%, #7 ≈ 3.5%, #8 ≈ 3%, #9 ≈ 2.5%, #10 ≈ 2%. CTR materially below
   the band for its position = title/meta opportunity.
+  The band assumes a plain SERP. Re-base it by SERP layout before calling CTR low (DrMax,
+  SEO Monstr 2027 §3.6.7; author's ranges for positions 1-3, unsourced, calibrate on own
+  GSC data): brand or navigational 35-60%, plain informational or service 12-28%,
+  commercial with Shopping + ads above 3-8%, under an expanded AI Overview 2-6%. Compare a
+  page with same-type pages under the same features, and on large sites fix by template
+  cluster (all categories, all cards), not URL by URL.
+- **Read CTR against the site's own history, not only the band** (added 2026-11-10, Tom Capper /
+  Moz, MeasureFest 10.2026; STAT vendor data, SparkToro checked at source). In 2026 an AI
+  Overview is the position-1 result on about 23% of tracked keywords (STAT: 6.9% in 01.2025,
+  22.9% in 06.2026) and the first organic result sits about 700-1,000 px down, often below the
+  first mobile screen; 68% of US Google searches end without a click (SparkToro, Jan-Apr 2026,
+  browser panel). A page at position 1-3 with CTR well under the band is normal when the query
+  shows an AI Overview: compare the same query and page month over month and the same months
+  year over year before calling it a title or meta problem.
 - **Quick wins:** striking-distance queries (pos 11–20) with high impressions; and
   page-1 queries (pos 4–10) with low CTR vs. the band.
 - **Cannibalization:** one query served by ≥2 URLs each with meaningful impressions —
@@ -262,6 +532,19 @@ Start on day one of the contract - history cannot be backfilled later.
 - Position without impressions is vanity: a query where a tracker shows top-10
   but GSC shows ≈0 impressions means nobody searches it that way (or the
   snippet never surfaces) - deprioritize before investing.
+- Impressions without people (added 2026-11-28; Dmytro Sokhach, aicitationinsights.com
+  "Poisoned SERPs: we tested 5 rank-tracking APIs", 28.11.2026, read at source; the author
+  infers it from one site's 24-hour export and does not prove it). Every rank-tracker request
+  is a real Google search that logs an impression for whatever ranks, and bots never click. On
+  queries that SEO tools track (SEO, link building, tools and agencies) impressions can far
+  exceed the human demand for the term, so CTR there measures machines. The same mechanism
+  explains the impressions drop when Google removed `&num=100` in 09.2025 (`gsc-compare`).
+  Before counting a low-CTR query as an opportunity, compare its impressions with its search
+  volume for the same period: impressions well above the volume = tracker traffic, leave the
+  query out. Per the author, trackers do not move the position of a single query, but they add
+  impressions on deep long-tail queries and pull the impression-weighted site average down:
+  read position per query, or filter to queries with clicks. Matters most for sites in the SEO
+  niche.
 - Position no longer implies clicks where AI Overviews show: zero-click rates
   are ~54-64% on AIO queries and #1 CTR is ~58% lower when an AIO shows (Ahrefs,
   04.02.2026, 300K keywords, Dec 2025 vs Dec 2023 GSC data, correlation; it was

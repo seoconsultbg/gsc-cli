@@ -2,6 +2,8 @@
 name: gsc-ai-mode-detect
 description: Detect and estimate the AI Mode / AI Overviews conversational residue that leaks into the GSC Performance report as ordinary query rows (pasted prompts, "yes go on", follow-ups), and quantify the anonymized undercount. Use when the user asks to track AI Mode traffic, find AI conversation queries in GSC, or measure how much of the query pool is hidden. Not for AI-answer visibility monitoring (ai-visibility-tracking) or agentic fan-out zero-click mining (gsc-opportunities).
 allowed-tools: Bash(gsc *)
+metadata:
+  version: "1.0.1"
 ---
 
 # gsc-ai-mode-detect
@@ -79,6 +81,25 @@ Over the full pool from step 1, tag candidates into segments client-side:
    document chunks, "my location is", non-Latin/Cyrillic scripts. Count them as
    known-unmeasured, never silently fold them into a segment.
 
+**Optional: Gemini Decisions API for the gray zone** (added 2026-11-12; primary: Google blog
+11.11.2026 and the Gemini API terms effective 23.03.2026, both read). `gemini-decision-1` scores
+fixed options instead of generating text. One `choice` question whose options are segments 1-6
+above plus "ordinary query", each with a one-line criterion, returns the winner, per-option
+probabilities and a 0-1 confidence; up to 1,000 questions per input, $0.10 per 1M input tokens,
+output not billed, free quota in AI Studio. Use it on the gray-zone rows only, never on the whole
+pool: the Tier 1 regex stays the prefilter.
+
+- **Validate before trusting it on a property.** Hand-label about 50 gray rows, run the
+  classifier on them and report the agreement. If it is low (start from 80% as the bar), keep
+  Claude's labels and say so in the report.
+- **Low confidence stays gray.** Rows under a confidence cut (start at 0.7) go to manual review
+  and are reported as gray, not forced into a segment.
+- **Data.** GSC queries are the client's data. For users in the EEA, Switzerland and the UK the
+  paid-tier data terms apply to the free quota too (no use for training), but prompts are still
+  logged for abuse checks: strip anything that looks like a name, phone or email first, and for a
+  clinic drop queries that tie a person to a condition.
+- The benchmarks are Google's own; quality on BG/RU conversational queries is untested.
+
 Report per-segment: row count, summed clicks, summed impressions, and 3-5 example
 strings. Sort by clicks (residue with clicks is the real AI Mode footprint).
 
@@ -111,7 +132,7 @@ lower bound within the remaining (100−X)%."
 multimodal (Lens, Circle to Search, image upload) has no query text, but it is also
 absent from the API `web` total (API `web` = UI "Web (text)"), so it neither inflates
 nor explains `anonymized_share`. Do not attribute the gap to image queries. If you
-report total Web visibility, add the multimodal export on top (`gsc multimodal`).
+report total Web visibility, add `--search-type webMultimodal` on top (in the API since 16.11.2026, see `gsc-core`).
 
 ## Presentation
 

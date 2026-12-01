@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+from urllib.parse import unquote
+
 import click
+from googleapiclient.errors import HttpError
 
 from ..client import GSCClient
 from ..formatters import format_output
 from .sites import get_client
+
+# Google's branded / non-branded split (Search Analytics API, 2026-11-16).
+BRANDED_DIMENSION = "brandedClassification"
+BRANDED_DATA_START = "2026-02-21"
 
 
 def parse_filter(filter_str: str) -> dict:
@@ -36,18 +43,24 @@ def parse_filter(filter_str: str) -> dict:
     "--dimensions",
     "-d",
     default="",
-    help="Comma-separated dimensions (query,page,country,device,date,searchAppearance).",
+    help=(
+        "Comma-separated dimensions (query,page,country,device,date,hour,"
+        "searchAppearance,brandedClassification)."
+    ),
 )
 @click.option(
     "--search-type",
     default=None,
-    help="Search type: web, image, video, news, discover, googleNews.",
+    help="Search type: web, image, video, news, discover, googleNews, webMultimodal.",
 )
 @click.option(
     "--filter",
     "filters",
     multiple=True,
-    help="Filter as 'dimension operator expression'. Repeatable.",
+    help=(
+        "Filter as 'dimension operator expression'. Repeatable. Brand split: "
+        "'brandedClassification equals BRANDED' (or NON_BRANDED)."
+    ),
 )
 @click.option(
     "--aggregation", "aggregation_type", default=None, help="auto, byPage, or byProperty."
@@ -75,10 +88,21 @@ def query(
 ) -> None:
     """Query Search Analytics for SITE_URL."""
     ctx.obj["site_url"] = site_url
-    client = get_client(ctx)
-
     dimension_list = [d.strip() for d in dimensions.split(",") if d.strip()]
     parsed_filters = [parse_filter(f) for f in filters]
+
+    uses_branded = BRANDED_DIMENSION in dimension_list or any(
+        f["dimension"] == BRANDED_DIMENSION for f in parsed_filters
+    )
+    if uses_branded and any(f["dimension"] == "query" for f in parsed_filters):
+        # The API answers HTTP 400; stop before spending a request on it.
+        raise click.UsageError(
+            "brandedClassification cannot be combined with a query filter in one request. "
+            "Drop the query filter (group by query instead), or split brand with a "
+            "'query includingRegex' filter."
+        )
+
+    client = get_client(ctx)
 
     body = GSCClient.build_query_body(
         start_date=start_date,
@@ -92,12 +116,40 @@ def query(
         data_state=data_state,
     )
 
-    response = client.query(site_url, body)
-    rows = [_format_row(row, dimension_list) for row in response.rows]
+    try:
+        response = client.query(site_url, body)
+    except HttpError as err:
+        raise click.ClickException(
+            f"Search Analytics API error {err.status_code}: {err.reason}"
+        ) from err
+    machine = ctx.obj["format"] == "json"
+    rows = [_format_row(row, dimension_list, machine=machine) for row in response.rows]
     click.echo(format_output(rows, fmt=ctx.obj["format"]))
+    if uses_branded and not rows:
+        # Google returns empty rows, not an error, for properties without the split.
+        click.echo(
+            "No rows for brandedClassification: data starts "
+            f"{BRANDED_DATA_START} and exists only for top-level properties with "
+            "enough query volume.",
+            err=True,
+        )
+    if response.first_incomplete_date:
+        # stderr keeps stdout parseable for skills that read the JSON rows.
+        click.echo(
+            f"firstIncompleteDate: {response.first_incomplete_date} "
+            "(the last complete day is the day before)",
+            err=True,
+        )
 
 
-def _format_row(row, dimensions: list[str]) -> dict:
+def _format_row(row, dimensions: list[str], machine: bool = False) -> dict:
+    """One output row. ``machine`` (JSON output) adds fields a script can use as they are.
+
+    ``ctr`` stays the human string ("3.12%") for compatibility; ``ctr_value`` is the API's own
+    fraction (0.0312), so nobody has to parse a percent string. ``page_decoded`` is the page URL
+    with percent-encoding removed: GSC returns Cyrillic paths encoded, a sitemap or a CMS export
+    usually has them decoded, and comparing the two raw has already led to a page read as 0/0.
+    """
     out: dict = {}
     for name, value in zip(dimensions, row.keys):
         out[name] = value
@@ -105,4 +157,8 @@ def _format_row(row, dimensions: list[str]) -> dict:
     out["impressions"] = int(row.impressions)
     out["ctr"] = f"{row.ctr * 100:.2f}%"
     out["position"] = round(row.position, 1)
+    if machine:
+        out["ctr_value"] = round(float(row.ctr), 6)
+        if "page" in out:
+            out["page_decoded"] = unquote(out["page"])
     return out

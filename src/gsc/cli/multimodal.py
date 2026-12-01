@@ -1,10 +1,12 @@
 """``gsc multimodal`` — ingest a Search Console UI export filtered to Web: multimodal.
 
-The Search Analytics API has no multimodal search type (verified 2026-09-24,
-discovery revision 20260923: ``type`` enum is WEB/IMAGE/VIDEO/NEWS/DISCOVER/
-GOOGLE_NEWS and undocumented values return HTTP 400). The data is only reachable
-through the Performance report's Export, so this command parses that export and
+Since 2026-11-16 the Search Analytics API serves this data directly:
+``gsc query --search-type webMultimodal`` (group by page, country, device or date;
+grouping by query or brandedClassification returns HTTP 400). Use the API for new
+reports. This command stays for exports already on disk: it parses the export and
 can join it with API ``web`` totals for the same dates to get the multimodal share.
+Before 2026-11-16 the API had no multimodal type (verified 2026-09-24, discovery
+revision 20260923).
 
 API ``web`` equals the UI's "Web (text)" and excludes multimodal (verified on a
 Bulgarian e-commerce property, 2026-06-22..2026-09-21: API 14,108 clicks / 468,429 impressions = UI

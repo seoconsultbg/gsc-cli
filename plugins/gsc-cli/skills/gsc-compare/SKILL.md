@@ -18,6 +18,42 @@ Default to two adjacent 28-day windows ending at `today − 3`:
 
 Honour any explicit dates the user gives; keep both windows the same length.
 
+**When a confirmed Google update falls inside the last 60 days, do not use the adjacent
+default** (DrMax, SEO Monstr 2027 §1.3.3, consistent with Google's advice to wait a full
+week after a core update completes; check the live doc). Take T_start and T_end from
+status.search.google.com. Exclude the rollout itself from both windows. First read: the
+7 full days that begin 7 days after T_end against the 7 full days just before T_start,
+both Monday-Sunday (or otherwise weekday-aligned). Second read about a month later: 28
+clean days after stabilisation against the 28 days before T_start. On low-volume BG
+properties the 7-day read is too noisy: go straight to 28 vs 28. Then run the
+08-diagnostics before / during / after levels with the 3-day sensitivity for the step
+itself.
+
+**Check both windows against every other rollout** (added 2026-11-29, NaZakhid 28
+conference, Dmytro Bondar: updates now come roughly monthly; checked on the dashboard
+29.11.2026). Before trusting either window, list every Ranking incident on
+status.search.google.com for the span: core, spam, Discover and any other named update.
+The history page shows the start date and the duration, not the end date: end = start +
+duration. Neither window may touch another rollout. From January to November 2026 there
+were 8 of them, so a collision is the normal case: the 28 days before the March 2026 core
+update (start 27.03) contain the March 2026 spam update (24-25.03), and the February 2026
+Discover update ran until about 26.02. This applies to the default adjacent windows too:
+if any rollout falls inside them, say so next to the result. When a window collides:
+
+- Shorten both windows to the clean span, equal length and weekday-aligned.
+- If the clean span is under 7 full days, do not attribute: report the windows as mixed
+  and name the updates inside them.
+- An update announced in advance but not started yet (the December 2026 core update was
+  announced on 24.11.2026 without a date): recheck the dashboard on the day you run the
+  comparison; the after window ends the day before it starts.
+  The same announcement names personalized results for users who have personalization
+  turned on (added 2026-11-29). GSC counts the impressions those users saw; a logged-out
+  rank tracker (DataForSEO, Trackian) never sees them, so a wider gap between the GSC
+  position and the tracker position after the rollout is expected, not a tracking fault.
+  Compare each source with itself across the two windows, never one with the other.
+
+Write the exact windows and the excluded updates in the report.
+
 ## Workflow
 
 Run each query for both windows (current and previous).
@@ -47,10 +83,54 @@ Join current vs. previous on the dimension key:
 
 - **Gainers / losers:** largest absolute and percent change in clicks (and
   impressions). Note position deltas (negative = improved).
-- **New:** keys present now, absent before.
+- **New:** keys present now, absent before. For pages, drop ghost page rows first (see
+  `gsc-core`, graft 2026-11-10): in a window that includes September 2026, dozens of
+  model-written URL variants with 0 clicks, 1-2 impressions and position 1.0 show up as new
+  pages. Say how many were dropped.
 - **Lost:** keys present before, absent now (or dropped to ~0 clicks).
+  For lost *pages* that had real traffic before (~10+ clicks in the earlier
+  window, ~0 now), run `gsc inspect` on the top five and read the cause from the
+  coverage state: not indexed / excluded -> indexing problem (`gsc-audit`);
+  "submitted and indexed" but no clicks -> the traffic moved (another URL took the
+  queries, a redirect, or cannibalization - check `gsc-cannibalization`). Before
+  calling a page dead, rule out the URL-encoding mismatch (percent-encoded vs
+  decoded Cyrillic URLs report as two pages) and a stale coverage bucket.
+  **That coverage state is today's state, not the cause** (added 194, SEO Myaso CC 4.7):
+  "not indexed now" or "redirects now" explains the earlier drop only if a witness from
+  before the drop shows the same thing - a `seo-drift` baseline, the last Wayback snapshot
+  of the same URL spelling before the start (no older than 30 days), or a line in the
+  change register. Without a witness, write "current state, cause not established". See
+  `recover-content` Layer 1b.
 
 Do this for both queries and pages.
+
+**Split a change into its drivers before naming a cause** (added 2026-11-10, Arpan Bumb /
+Wise, MeasureFest 10.2026; formula checked in his public sheet: 73 = 60 traffic + 10
+conversion + 3 interaction):
+
+- Δclicks = ΔImpr x CTR_prev + Impr_prev x ΔCTR + ΔImpr x ΔCTR; the same for leads with
+  sessions and CVR from GA4 on the same segment. Show the interaction row; do not fold it
+  into either factor.
+- Segments (device, country, page type, brand / non-brand): contribution = segment Δ /
+  total Δ. Rank by contribution, never by percent: -1% on a big segment can outweigh -50%
+  on a small one. Dig only into segments carrying about 10% or more of the change.
+  For brand / non-brand use Google's `brandedClassification` (`gsc-core`) when both periods
+  start on or after 2026-02-21 (added 2026-11-17). Before reading the brand delta as demand,
+  list the top queries of each class in both periods: a query can move between classes
+  (`forthing` on a car-dealer site, 23.10.2026), and that move is not a change in demand.
+- Query length, when Google says an update targets longer queries (added 2026-11-29; the
+  December 2026 core update announcement names "longer and more complex questions";
+  prompted by an Olivier de Segonzac post whose Google code names have no public source).
+  Split by word count (on spaces) into 1-2 / 3-5 / 6+ and rank the groups by contribution
+  like any other segment. Two checks first: (1) strip AI Mode conversation residue
+  (`gsc-ai-mode-detect`) before bucketing, because it lands almost entirely in 6+ and
+  inflates it; (2) GSC hides rare queries and long queries are the rarest, so 6+ is
+  undercounted: read its share of the visible rows, and write the hidden share (property
+  total minus the sum of query rows, as in `gsc-ai-mode-detect`) for each window next to
+  it. A rise in the hidden share can look like a loss in 6+.
+- Then route by driver: impressions at a stable position = demand (check YoY, outside our
+  control); position = ranking; CTR at a stable position = SERP layout (shape table
+  below); CVR = traffic mix first (`seo-google` ga4-config-sanity 9a), then the site.
 
 **Read the shape of a loser before naming the cause** (added 2026-09-11, after
 M. Diggity's GSC decay agent; his two markers, extended):
@@ -58,7 +138,7 @@ M. Diggity's GSC decay agent; his two markers, extended):
 | Shape | Read it as | Route |
 |---|---|---|
 | Clicks down 20%+ AND position worse | ranking loss | `recover-content` triage (Level 0 first when many pages move together) |
-| Impressions flat or up, clicks down, position flat | a SERP feature / AI Overview absorbed the clicks, or a competitor won the snippet | live SERP check on the query (`climby_rank_tracker_aio_gap`, `dataforseo-research serp`); `ai-visibility-tracking` Step 6 - not a title rewrite |
+| Impressions flat or up, clicks down, position flat | a SERP feature / AI Overview absorbed the clicks, or a competitor won the snippet | live SERP check on the query (`dataforseo-research serp`); `ai-visibility-tracking` Step 6 - not a title rewrite |
 | Impressions down, position flat | demand fell (check YoY / seasonality) or the query set narrowed | `recover-content` Level 0, Layers 1-2 |
 | Impressions down sharply, clicks flat, average position and CTR improve | the lost impressions were deep ones (page 2+) that never produced clicks: a long tail that dropped out, or impressions that came from scrapers and rank trackers (the drop when Google removed `&num=100` in 09.2025 had exactly this shape). Average position improves mechanically, it is not a ranking gain | split queries by position bucket (1-10 / 11-20 / 21+) for both periods: if the loss sits in 21+ and page-1 clicks hold, report it as a measurement change, not a loss |
 | Clicks split between two URLs on one query | cannibalization | `gsc-cannibalization` |
@@ -98,6 +178,19 @@ Before attributing a same-domain pair to the update at all, rule out
 `gsc-cannibalization`: two pages of one site splitting one query may simply be
 competing with each other.
 
+**From pairs to cohorts: winners vs losers inside one template** (DrMax §1.6.2; the
+20/20 and 30% figures are the author's working sizes). When a template rather than a
+page moved, take about 20 URLs of that template that held the top 3 and about 20 that
+fell below position 20 in the same windows. Join per URL: GSC deltas, HTTP status, meta
+robots / X-Robots-Tag, declared vs Google-selected canonical, click depth, inbound
+internal links, title, H1, main-text length, template ID (Screaming Frog with the GSC
+API connector). Ask the model for an observation map, not a diagnosis: shared traits of
+the losers, 3-5 ranked hypotheses with example URLs, and the data still missing. Sort
+findings into five buckets: technical bug, template defect, weak intent match, missing
+trust signals, broken internal linking. Discard anything resting on one URL, and open
+3-5 best and 3-5 worst pages in the browser and in URL Inspection before any ticket.
+Same blind spot as pairs: domain-level factors are constant by construction.
+
 **Turbulence window.** When the compared windows straddle a known site change
 (relaunch, major content update, migration), flag deltas from the first ~2
 weeks after the change as provisional: fresh and updated pages go through a
@@ -127,6 +220,16 @@ LLM's own first-pass plan for this exact task):
   noisier than high-frequency ones**, so a band that reads as movement on a head term
   is noise on a tail term. Aggregate to top-3 / top-10 / top-30 counts plus
   frequency-weighted visibility; do not report "N queries moved" without weighting.
+- **Same definition on both sides** (added 2026-11-09; NewProLab "Realtime Analytics-1",
+  lesson 8: a changed metric gets a new name and a parallel run). When a KPI's definition
+  changes between the periods (a new brand filter or brand word list, a switch from a regex brand list to Google's `brandedClassification`, GA4 "ChatGPT sessions"
+  moving from a sessionSource match to utm_source, a new channel grouping, an added property
+  or a domain move), the delta mixes the change in the world with the change in the ruler.
+  Do not swap the definition silently: give the new one its own name, compute both for at
+  least one full period where the data allows, mark the switch date in the report, and
+  compare only like with like. If old months cannot be rebuilt under the new definition,
+  write "not comparable" or "no data" for them, never 0. Platform-side changes count too
+  (the logging and methodology notes in `gsc-core`).
 
 **What moves together: the pattern read** (same source; the corrections matter more
 than the list, because a model asked to do this will produce the naive version):
@@ -171,8 +274,23 @@ signal. Run a geo holdout:
    trademark monitoring; in regulated niches (finance) check brand compliance obligations first.
 The claim that geo rotation "blinds competitors" is marketing, not measured - do not promise it.
 
+**Unplanned version: paid search changed inside your before/after window** (added 2026-11-11, Anna
+Crowe's pruning case, Search Engine Land 19.10.2026). On a brand-heavy site, switching paid search
+off moves brand clicks to the organic listing and reads as SEO growth: organic sessions +55%
+(+5,699) while paid search fell 11,863 -> 182 (-11,681), so total search sessions dropped 27%.
+Before crediting any organic gain, pull GA4 paid search sessions (and the Ads brand campaign spend)
+for both windows and report organic and paid search side by side and as a total; if paid moved,
+the organic delta is not the SEO result.
+
 ## Presentation
 
 For queries and for pages, show: top gainers, top losers, notable new, notable lost
 (small tables with before → after clicks and position delta). Open with a one-line
 net summary (total clicks Δ and direction). State both windows and the ~3-day lag.
+
+A flat or near-zero total is not "nothing changed": opposite moves cancel out. Right
+after the net line, split clicks by page group (informational/blog vs commercial:
+service, category, product; derive the groups from URL paths with `--filter 'page
+contains /blog/'` or a regex on the page rows) and give Δ per group. The common 2026
+pattern is informational pages losing clicks to AI Overviews while commercial pages
+grow, which a single total hides. Say so plainly when no group grew.

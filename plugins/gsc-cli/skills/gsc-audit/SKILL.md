@@ -29,6 +29,8 @@ Window for finding top pages: `END = today − 3`, `START = today − 31`.
    gsc --format json inspect "<SITE_URL>" "<PAGE_URL>"
    ```
 
+   Quota, checked on Google's usage-limits page (added 2026-11-10, Manuel Madeddu, BrightonSEO 10.2026): 2,000 inspections per day and 600 per minute per property. For more than a handful of URLs put them in a file and run `gsc --format json inspect "<SITE_URL>" --urls-file urls.txt` (throttled, one row per URL, summary on stderr). On larger audits spend the quota where it changes a decision: URLs a source-vs-rendered crawl flagged, money pages, and one or two URLs per template instead of all of them. Inspection shows the last crawled version, not the live page - check `last_crawl_time` before judging a fix shipped after it.
+
 3. Check sitemap health:
 
    ```bash
@@ -38,11 +40,17 @@ Window for finding top pages: `END = today − 3`, `START = today − 31`.
 ## Analysis
 
 - **Per page:** `verdict`, `coverage_state`, `robots_txt_state`, `page_fetch_state`,
-  and whether `google_canonical` ≠ `user_canonical`. Flag any top page whose
-  `coverage_state` contains "not indexed", or with a fetch/robots problem, or a
-  `last_crawl_time` older than ~30 days (stale).
-- **Sitemaps:** per content type compare `submitted` vs `indexed`; flag
-  `errors > 0`, big indexed gaps, `is_pending`, or stale `last_downloaded`.
+  and whether `google_canonical` ≠ `user_canonical`. A page is indexed only when
+  `verdict == "PASS"`; review every non-PASS page by its `coverage_state`. Do not match the
+  substring "not indexed": on our saved inspect JSON (04.11.2026) it caught 16 of 262
+  non-PASS rows and missed "URL is unknown to Google" (157), noindex (54), alternate (24),
+  redirect (8) and duplicate (3) (added 192, SEO Myaso CC 4.6). Also flag a fetch/robots
+  problem or a `last_crawl_time` older than ~30 days (stale).
+- **Sitemaps:** read `submitted`, `errors`, `warnings`, `is_pending` and `last_downloaded`.
+  Do not compute indexed/submitted from the API: `contents[].indexed` is marked
+  "Deprecated; do not use" by Google and was 0 in 23 of our 25 content rows while the pages
+  were indexed. Coverage per sitemap comes from the UI (Page indexing filtered by sitemap)
+  or from URL Inspection on a sample of the sitemap's URLs.
   `errors = 0` does not mean the listed URLs are clean - see `gsc-sitemaps` step 5.
 - **Filter the pages that are meant to stay out of the index before reporting.** Keep a
   per-site list of URL patterns that are not indexed on purpose: cart, checkout, account,
@@ -79,6 +87,64 @@ much of it on large sites to reporting lag on URLs that still rank in the top ~1
   gsc-cli makes the loop cheap: pull candidate URLs -> `gsc inspect` each -> store
   `verdict` + date -> chart the % over time (beats a manual ~7-min/1000 pass or a
   browser extension).
+
+## Status decoder (Page indexing, UI)
+
+Alarm levels per DrMax, SEO Monstr 2027 §2.3.3, corrected and extended with the five statuses the
+author skips (the levels are a working heuristic; the status meanings and the Removals window
+are Google Help):
+
+- **High**: Crawled, currently not indexed (verify per the section above before acting);
+  Discovered, currently not indexed (crawl demand, traps, TTFB); Soft 404; Duplicate, Google
+  chose different canonical than user; Blocked due to access forbidden (403: usually a WAF
+  hitting real Googlebot, allowlist the verified ranges, never a hand list); Server error
+  (5xx); Redirect error.
+- **Medium**: Duplicate without user-selected canonical; Duplicate, submitted URL not selected
+  as canonical (the sitemap generator exports raw URLs, not the canonical field).
+- **Control** (expected if intentional): Excluded by noindex; Blocked by robots.txt; Indexed
+  though blocked by robots.txt; Blocked due to unauthorized request (401); Blocked due to
+  other 4xx.
+- **Normal**: Alternate page with proper canonical; Page with redirect (keep both out of the
+  sitemap and the navigation).
+
+Two traps: a Crawled-not-indexed or indexed-count jump of about 10x within days is a hack or
+spam-injection signature until proven otherwise (check `site:` with spam terms and Security
+issues); the Removals tool hides a URL for about six months and does not remove it from the
+index, so pair it with `noindex` or 410. Request indexing on an unchanged page that was already
+crawled and rejected returns the same verdict.
+
+## Validate fix and the report filter (UI only)
+
+Graft 2026-11-06, checked against Google's Page indexing report help (answer 7440203); prompted
+by a shared agent runbook for one GSC console. There is no API for fix validation: the Search
+Console API has no validation method, and URL Inspection returns the indexed version, not a
+live test.
+
+- **The filter above the report** switches between All known pages, All submitted pages,
+  Unsubmitted pages only and a single sitemap. Read the issue in the context you mean to fix;
+  a count under one filter is not the count under another.
+- **Validation under a sitemap filter covers only the URLs in that sitemap at the moment of the
+  request.** Google's own tip: put only the important affected URLs in a separate sitemap,
+  submit it, filter the report by it and validate there; a subset finishes faster than the
+  whole group. The sitemap holds only canonical URLs that return 200 (clean it before
+  submitting, see `gsc-sitemaps`).
+- **Validate only when the fix is live everywhere in that scope.** Validation stops at the
+  first remaining instance it finds; check a few of the affected URLs live before clicking.
+- **One click per cycle.** Do not click Validate fix again until the cycle has passed or
+  failed. States: Started -> Looking good -> Passed or Failed; usually up to about two weeks,
+  sometimes longer. Start new validation after a failure rechecks the Failed URLs and new
+  instances found since; Passed URLs are not rechecked.
+- **Passed is not indexed.** It means the issue is gone from those URLs; indexing is a
+  separate state, checked with `gsc inspect`. Fixing without validating also works: counts
+  update whenever Google recrawls an affected page.
+- **Do not validate expected exclusions** (intentional robots.txt blocks, intentional
+  noindex, Alternate page with proper canonical, Page with redirect).
+- **One issue seen under two filters** (all known pages and a sitemap) gets one validation,
+  not two.
+- **The example list is capped at 1,000 URLs** and is not guaranteed to list every affected
+  URL even below that number; never present it as the full population.
+- An issue drops out of the table 90 days after its last instance is gone; a recurrence
+  within that window reopens it with the original first-detected date.
 
 ## Presentation
 

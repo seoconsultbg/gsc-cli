@@ -1,7 +1,7 @@
 {
   "name": "gsc-cli",
   "displayName": "GSC CLI",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Google Search Console analysis skills for Claude Code: performance overviews, period compares, cannibalization, quick wins, indexing audits and AI Mode query residue. Runs the open-source gsc CLI on your machine.",
   "author": {
     "name": "SEO Consult",
