@@ -3,7 +3,7 @@ name: gsc-core
 description: Always-on reference for the gsc CLI — every command and flag, how to read the JSON output, the date convention, and SEO benchmarks used by all the gsc analysis skills.
 user-invocable: false
 metadata:
-  version: "1.0.9"
+  version: "1.0.16"
 ---
 
 # gsc-core
@@ -79,14 +79,22 @@ Consequences:
 - `--verbose, -v` — verbose errors.
 
 ### `gsc sites`
-- `gsc --format json sites list` → `[{site_url, permission_level}, ...]`
-- `gsc --format json sites get <SITE_URL>` → `{site_url, permission_level}`
+- `gsc --format json sites list` → `[{site_url, permission_level, platform, handle}, ...]`
+- `gsc --format json sites get <SITE_URL>` → `{site_url, permission_level, platform, handle}`
+- **Platform properties** (added 2026-12-09; Search Central blog 09.12.2026, checked live on our
+  YouTube and X profiles): verified Instagram, TikTok, X and YouTube profiles come back as
+  `sc-creator-profile:...` with `platform` and `handle` (both empty for websites). Pass that
+  string as SITE_URL to `gsc query` like any property: Search, Discover, News and
+  `--scope generativeAi` work, with data from the day the profile was verified. The API cannot
+  add or delete them.
 
 ### `gsc query <SITE_URL>`
 Search Analytics. Options:
 - `--start-date YYYY-MM-DD` (required), `--end-date YYYY-MM-DD` (required)
 - `--dimensions, -d` - comma list: `query,page,country,device,date,hour,searchAppearance,brandedClassification`
 - `--search-type` - `web|image|video|news|discover|googleNews|webMultimodal`
+- `--scope overall|generativeAi` (added 2026-12-09) - `generativeAi` = AI Overviews and AI Mode
+  (or Discover AI) only; see "AI features in the API" under `gsc genai`.
 - `--filter 'DIM OP EXPR'` — repeatable, AND-combined (e.g. `'query contains shoes'`,
   `'page equals https://x/p'`). Operators: `equals`, `notEquals`, `contains`,
   `notContains`, `includingRegex`, `excludingRegex`.
@@ -95,7 +103,8 @@ Search Analytics. Options:
 - `--data-state all|final` — `all` includes fresh (incomplete) data.
 
 Each row: `{<dimensions...>, clicks, impressions, ctr, position}`. `ctr` is a string
-like `"3.45%"`; `position` is a float rounded to 1 decimal (lower = better). JSON output
+like `"3.45%"`; `position` is a float rounded to 1 decimal (lower = better), left out when the API sends none
+(Discover, Google News, `--scope generativeAi`; before 2026-12-09 the CLI printed 0.0 there). JSON output
 (since 2026-11-26) also carries `ctr_value`, the API's own fraction (`0.0345`), and, with
 `-d page`, `page_decoded`, the page URL without percent-encoding. Use those instead of
 parsing the string or decoding by hand.
@@ -135,9 +144,23 @@ unless marked):
   the return is the first of 3 days in a row at 50% of baseline or more. Run the same rule on
   the web series: an episode on both surfaces at once and one on Discover alone are different
   findings.
+- **Reading the two surfaces** (added 2026-12-08). Sources: Google's Discover page (updated
+  01.12.2026, checked 08.12.2026) says Discover uses "many of the same signals and systems used
+  by Search to determine what is helpful, people-first content", that Search updates can move
+  Discover traffic, and that Discover traffic can change for reasons "unrelated to the quality
+  or publishing frequency" of the content; Search Central Live Zurich slides via Search Engine
+  Roundtable: "Minimal alignment to Search ranking" (09.12.2025, SER 40575) and "Discover
+  aligned to Search signals that precisely target AI slop" (04.12.2026, SER 42689). So rankings
+  are separate, quality and slop signals are shared. After the technical gate (indexing,
+  robots, canonical): an episode on both surfaces at once - check the shared causes first:
+  Manual actions, scaled or AI-generated content, and the official windows of core and spam
+  updates (for example the December 2026 spam update, from 08.12.2026). An episode on Discover
+  alone - check Discover's own causes first: interest drift, content-type changes, images and
+  clickbait, freshness; do not read it as a quality verdict. This orders the hypotheses; the
+  cause still needs the level method in `seo-pipeline` (`references/08-diagnostics.md`).
 - **Feb 2026 Discover core update** (5-27.02.2026; locally relevant sites, less clickbait,
   topic-level expertise) was released for English-language users in the US only. As of
-  19.10.2026 the Search status history shows no expansion, so do not cite it for BG/SK sites
+  19.10.2026 (rechecked 08.12.2026) the Search status history shows no expansion, so do not cite it for BG/SK sites
   without a newer announcement (developers.google.com/search/blog/2026/02/discover-core-update).
 
 **Impressions logging error, 13.05.2025-27.04.2026** (verified 19.10.2026 on Google's "Data
@@ -185,6 +208,15 @@ Web (multimodal) = 60 / 1,219 on top). Consequences:
   query-anonymization gap (that gap is computed inside text-based `web`).
 - **UI export path:** `gsc multimodal` (below) stays for exports already on disk; new
   reports use the API.
+- **Google's "one in five" is not a site share** (added 2026-12-09; Liz Reid, Google blog
+  "How search habits changed on Google in 2026", 09.12.2026, read the same day). Google says
+  one in five queries worldwide were voice, image or document searches, queries combining
+  modalities nearly tripled in 2026, and Lens passed 50 billion queries a month. That is a
+  share of Google's queries, global, with no base and no market split, not a share of a
+  site's impressions: on our 17 properties (UI export, 2026-06-22..09-21) Web multimodal was
+  at most 0.4% of impressions. GSC has no type or filter for voice or document searches, so
+  those parts cannot be measured per site. Never put the figure into a report or an offer as
+  the client's potential; quote the property's own `webMultimodal` share for the same window.
 
 **Brand / non-brand split: `brandedClassification`** (added 2026-11-17; Google Search Central
 blog 20.11.2025 "Introducing the branded queries filter" and 16.11.2026 API update; API
@@ -358,23 +390,45 @@ sorted by impressions (date keeps export order). Read `mm_share_impressions` as 
 much of this page's Web visibility is camera-driven"; a high share with `ctr` well
 below `text_ctr` means the image wins the match but the page does not earn the click.
 
-### `gsc genai <SITE_URL> <EXPORT>`
-Parses an export of the **Generative AI performance report** (AI Overviews + AI Mode,
-launched 2026-06-03; UI/Export only, not in the API or BigQuery). Impressions, plus clicks
-and CTR since 2026-12-01 (rules below); no position or queries - and the export stops at
-1,000 rows (stderr note when hit). Same `EXPORT` forms and `--by page|country|device|date` as `multimodal`. Zip
+### `gsc genai <SITE_URL> [EXPORT]`
+**AI Overviews + AI Mode** (Generative AI performance report, launched 2026-06-03):
+impressions, plus clicks and CTR since 2026-12-01 (rules below); no position or queries.
+**Without EXPORT it reads the API** (since 2026-12-09, `scope: generativeAi`, see "AI features
+in the API" below): `--start-date` and `--end-date` required, `--search-type
+web|webMultimodal|discover` (default `web`), no row cap. With EXPORT it parses a UI export as
+before, which stops at 1,000 rows (stderr note when hit). Same `EXPORT` forms and `--by page|country|device|date` as `multimodal`. Zip
 layout verified on a live property 2026-09-28: Pages / Countries / Devices / **Chart.csv**
 (daily - not Dates.csv) / Filters.csv, each `key,Impressions` (with clicks, seen on our own property 2026-12-01:
 `key,Clicks,Impressions,CTR`); the report's search-type
 filter defaults to "Web (text)", so API `web` is the matching denominator. Page rows sum
 ABOVE the property total (page-level counting), as in the Performance report.
-- `--compare --start-date D --end-date D` (page only) joins API `web` by page and adds
+- `--compare --start-date D --end-date D` (page only) joins the overall API numbers of the same
+  search type by page (`web`; `webMultimodal` in API mode; Discover has no position and is
+  refused) and adds
   `organic_clicks`, `organic_impressions`, `organic_position`, `band` (1-3 / 4-10 /
   11-20 / 21+), `ai_share`, `organic_share`, **`ai_lift`** = ai_share / organic_share,
   both computed inside the matched sample, and `qualified` (floors `--min-ai 100`,
   `--min-organic 1000`). AI pages with no organic web impressions are dropped (stderr).
 - `--bands` (with `--compare`) outputs one row per position band: URL count, AI and
   organic impressions, their shares, band lift.
+
+**AI features in the API** (added 2026-12-09; Search Central blog "Generative AI performance data
+and platform properties in the Search Console API" and the searchanalytics.query reference, both
+09.12.2026, read the same day; checked live on our own property). `gsc query --scope
+generativeAi` returns clicks, impressions and CTR of AI features for `--search-type web`
+(default), `webMultimodal` or `discover`; `overall`, Google's default, includes AI.
+- Same numbers as the UI report: our property, 02.06-29.11.2026, API 282 clicks / 20,467
+  impressions, equal to the export of 01.12.2026 to the unit (overall for the same days: 1,050 /
+  152,827). An export is no longer needed; old exports stay readable.
+- Allowed: `page`, `country`, `device`, `date`, and `hour` with `--data-state hourly_all`;
+  `--data-state all` works for fresh days. Refused (HTTP 400; the CLI stops before the call):
+  grouping by `query`, `searchAppearance` or `brandedClassification`, a brandedClassification
+  filter, and types other than web, webMultimodal and discover. No `position` in the rows.
+- History from 2026-05-18, two weeks before the report's launch; our property has rows from that
+  day. No rows at all means no AI impressions in the window, not an error.
+- Page rows sum above the property total (20,703 against 20,467 on the same window): take totals
+  from `--aggregation byProperty`. AI Overviews and AI Mode are still not split, and the blog
+  announces only platform properties, not AI data, for the BigQuery bulk export.
 
 **Clicks since 2026-12-01** (added 2026-12-01, replaces the 2026-11-29 expectations; Google
 Search Central blog "search-generative-ai-insights" and Search Console help 16984139 (Search)
@@ -392,7 +446,8 @@ impressions-only export still parses without the click fields. Rules:
 - AI Overviews and AI Mode are not split. Search dimensions are Pages, Countries, Dates and
   Devices; Discover has Pages, Countries and Dates, where Pages is the canonical URL, not the
   landing page.
-- History: Google states no start date, but on our own property the export of 01.12.2026 had
+- History: the API reference (09.12.2026) gives 2026-05-18 as the first day of AI data; before
+  that Google stated none, and on our own property the export of 01.12.2026 had
   clicks back to 2026-06-02, the first days of the report, so the clicks were filled in for the
   whole history. Check the first day with clicks (`--by date`) on each property before
   comparing periods, and compare only from that day.
@@ -404,10 +459,70 @@ impressions-only export still parses without the click fields. Rules:
   Group the parameter variants in GA4 landing pages and check them before building on it. The
   CMA Interpretative Notes (3 June 2026, read 30.11.2026) also asked for where in the AI answer
   the site is attributed; no such field was shown on 01.12.2026.
-- Google's own figures (blog 01.12.2026, no method): 50% of sites with daily AI impressions get
-  a higher CTR from AI features than from Search overall, and nearly a third of AI-feature clicks
-  go to a site the user had not visited from Search in the past year. Quote them as Google's
-  claims, never as a benchmark for a client.
+- Google's own figures (Google's The Keyword blog, "New Google Search updates for audience and AI
+  insights", 01.12.2026,
+  https://blog.google/products-and-platforms/products/search/discovery-updates-insights/, wording
+  checked 02.12.2026; not in the Search Central post above; no method given): 50% of sites with
+  daily impressions in Search AI features get a higher CTR from those features than from Search
+  overall, and nearly a third of the clicks from AI features go to a site the user had not visited
+  from Search in the past year. Quote them as Google's claims, never as a benchmark for a client.
+- AI CTR and Web CTR have different denominators (added 2026-12-03). An AI impression is counted
+  when the page is linked inside an AI answer; Web impressions also include deep positions on
+  long-tail queries, which pull the Web average down. So "AI CTR is higher than Web CTR" alone
+  says nothing about traffic won or lost. Report three numbers for the same days, at the property
+  total: AI CTR, the AI share of Web clicks, and the CTR of Web minus AI (labelled an estimate).
+  Our own property, export of 01.12.2026 against API `web`, 181 days 02.06-29.11.2026: AI 282
+  clicks / 20 467 impressions = 1.38%, Web 1 050 / 152 827 = 0.69%, Web minus AI 0.58%
+  (estimate); AI CTR higher in all 6 months; AI share of Web clicks 13% in June, 34% in November.
+  One small property, not a benchmark.
+  How to compare (added 2026-12-03; Search Engine Journal 599708, 02.12.2026, read at source): use
+  the same dates and the same search type on both sides, Web (text) in the Generative AI report
+  against `web` in the API (the AI report splits Web into text and multimodal); leave out
+  9-11.11.2026, when a logging error lowered only AI impressions, so AI CTR on those days comes
+  out too high (our 181-day window above contains them); when several sites are combined, weight
+  by impressions. Google's 50% counts sites; Nati Elimelech weighted 10 sites in his Search
+  Console by impressions (30 days to 28.11.2026) and got AI 2.7% against Web 7.1%, the highest AI
+  CTR 3.3% against Web 0.8-25.7%, with the widest gap on sites with a high overall CTR; Kevin Indig
+  saw 2.1% on one site over three months. Both can hold. A property with a low Web CTR, like ours,
+  is where AI CTR comes out level or higher. Before reporting, also look for rank-tracker
+  impressions (repeated queries with many impressions and no clicks) and use the branded-query
+  filter as context, not as a matched comparison.
+- **Read a page's AI CTR against its page type** (added 2026-12-03; Lily Ray, X 01.12.2026, read at
+  source: the AI report across 30+ sites, early patterns without a method; reported by SER 02.12).
+  Highest: pages that need an action on the site (giveaways and sweepstakes, often 13-21%; login,
+  account and support; free tools, templates and downloads) and fresh celebrity or TV news,
+  especially "where to buy" pieces (she guesses these show as Top Stories inside the AI Overview).
+  Near 0%: quotes and captions, definitions and single-fact pages, specs and reference pages,
+  best-of lists and comparisons, homepages. A RU repost cites a later LinkedIn version (13
+  publisher sites, 3 months, pages with 100+ clicks) that adds schedules and product recalls; it
+  was not read at source. Our own property, the same export (122 pages): definition pages 0 clicks
+  on 134-367 AI impressions each, service pages 0.1-0.8%, the homepage 0.5%, a "when will Street
+  View reach your street" page 5.6%; one guide (money from TikTok, 3.4%) does not fit the pattern.
+  So a near-zero AI CTR on a definition, spec or best-of page is the norm, not a fault: compare a
+  page with pages of its own type, do not promise AI clicks for those types, and check the page's
+  click reason with `cvd` (step 8b) before rewriting it for AI.
+- **Largest sample so far: Siege Media, 143 sites** (added 2026-12-07; "Google AI CTR Benchmarks
+  [143-Site Study]", data pulled 01.12.2026, read at source 07.12.2026). Per-site medians,
+  September to 29 November 2026: AI CTR 1.07% against 1.46% for Web minus AI (their non-AI CTR is
+  Web minus AI, as above); median ratio 0.83x, AI ahead at 43% of sites; AI = 13.6% of Web clicks
+  and 17.9% of impressions; against June-August, AI clicks +1% and Web clicks -14%, so most of the
+  growth in AI share comes from Web shrinking. By industry (AI / non-AI CTR): e-commerce 1.89% /
+  1.87%, real estate and travel 1.42% / 1.29%, health 1.05% / 2.61%, B2B SaaS 0.97% / 1.78%, home
+  services 0.96% / 0.67%, education 0.95% / 1.54%, finance 0.93% / 0.49%. AI CTR sits near 1%
+  almost everywhere; what moves the comparison is the ordinary CTR of the niche. Reading rule from
+  the study: compare a page's AI CTR with the same page's non-AI CTR, and take the homepage out
+  before any site-wide comparison. Brand searches give homepages a 4.18% ordinary CTR while they
+  hold 10% of AI impressions, so the site-wide ratio comes out low (B2B SaaS homepages 0.06x).
+  Page by page, AI was ahead on 9 of 10 page types (blog posts and guides 1.4x), even though blog
+  and comparison pages have the lowest absolute AI CTR (0.86% and 0.54%) and hold 61% of AI
+  impressions. Limits: clients and partners of an agency that sells GEO; only sites with 20,000+
+  AI impressions since 2026-05-18 (49 of 143 are B2B SaaS), so most BG and SK properties are
+  outside the sample; summer against autumn with no year-ago AI baseline (Web clicks -28% year
+  over year, August-November); Siege says the report was backfilled to 2026-05-18, while our
+  property had clicks from 2026-06-02 (check per property, as above). Use the medians as an
+  orientation range next to the client's own numbers, never as a target. The study's 1.96x
+  conversion rate is GA4 sessions from chatgpt.com, perplexity.ai and similar, not from AI
+  Overviews or AI Mode, which GA4 counts as google / organic.
 - **Query groups and AI impression share** (Search Console Insights, card "Generative AI
   features", Beta, rolling out over the coming weeks): groups of semantically similar queries
   for which the site appeared in AI features; individual queries are not shown. Impression share
@@ -480,6 +595,21 @@ Start on day one of the contract - history cannot be backfilled later.
   commercial with Shopping + ads above 3-8%, under an expanded AI Overview 2-6%. Compare a
   page with same-type pages under the same features, and on large sites fix by template
   cluster (all categories, all cards), not URL by URL.
+- **2026 medians for non-brand positions 1-3, by device** (added 2026-12-02; SE Ranking
+  "Google Organic CTR Study 2026", 30.11.2026, read in full: Search Console data of 33,553
+  sites in the US, France, Germany, Spain and the Netherlands, non-brand queries with at
+  least 50 monthly impressions, median CTR per site x query x month x device, January-April
+  2025 against May-August 2026, both outside the GSC logging error). Position 1 (average
+  1.0-1.1): 15.9% -> 9.0%; position 2: 5.6% -> 4.0%; position 3: 4.6% -> 3.0%. Desktop:
+  16.7% -> 2.1% at #1, 7.4% -> 2.4% at #2, 5.0% -> 1.8% at #3. Mobile: 15.6% -> 15.2%,
+  5.2% -> 4.6%, 4.5% -> 3.6%. The 28% band above overstates a non-brand #1 several times
+  over: for a non-brand forecast use the site's own recent CTR for similar queries by
+  device, and without it start from 9% (about 15% mobile, about 2% desktop). Split CTR by
+  device before diagnosing a drop: a desktop-only fall with clicks flat means the
+  impressions changed (AI Overview citations reported at the overview's position, see "AI
+  Overview links share one position", or non-human desktop impressions, a practitioner's
+  hypothesis), not that traffic was lost. Limits: one vendor study, five Western markets, no
+  BG or SK, and small rows (a typical #1 row had about 100 impressions a month).
 - **Read CTR against the site's own history, not only the band** (added 2026-11-10, Tom Capper /
   Moz, MeasureFest 10.2026; STAT vendor data, SparkToro checked at source). In 2026 an AI
   Overview is the position-1 result on about 23% of tracked keywords (STAT: 6.9% in 01.2025,

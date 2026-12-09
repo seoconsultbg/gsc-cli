@@ -60,8 +60,8 @@ Classify each query (`position` is a float; use `ctr_value`, the numeric fractio
   land, and there position explains little (iamveru.com, one travel site, 891 URLs:
   0.35% of AI impressions at avg pos 1-3, 69% at 4-10; a top-20 AI page averaged
   pos 35+). Top-3 pages often rank on brand/navigational queries that trigger no AI
-  block. If the client has a Generative AI report export, run `gsc genai --compare`
-  (see `gsc-core`) and check the page's `ai_lift` and intent first: pos 6 -> 2 is a
+  block. Run `gsc genai <SITE> --compare --start-date D --end-date D` (from the API since
+  2026-12-09, no export needed; see `gsc-core`) and check the page's `ai_lift` and intent first: pos 6 -> 2 is a
   click lever, not a proven AI-visibility lever.
 - **Low CTR on page 1:** `position` 4–10 but `ctr` well below the expected band for
   its position (`gsc-core` table) — a title/meta rewrite opportunity. **Floor this
@@ -78,7 +78,10 @@ Classify each query (`position` is a float; use `ctr_value`, the numeric fractio
   year, price - and whether an AI Overview sits above the results. A CTR gap at a
   good position against rich competitor snippets or under an AIO is a
   format/feature gap (`seo-schema`, `ai-visibility-tracking` Step 6), not a
-  wording gap, and no title variant closes it. (After M. Diggity's click-gap
+  wording gap, and no title variant closes it. Reddit or forum threads and Google's own
+  result blocks above the page act the same way: there a more compelling title can even
+  lose to the original (Sterling Sky, 15.11.2026, one test, see Variant B below), so the
+  rewrite is a test and the old title goes back if it did better. (After M. Diggity's click-gap
   agent, 2026-09: GSC positions 3-20 with 500+ impressions/month, alarm floors
   CTR <3% at 3-5, <2% at 6-10, <1.5% at 11-20, then a top-10 snippet scrape ->
   meta rewrites. Use his floors only as an automation trigger on large
@@ -243,6 +246,16 @@ H1 and H2 list. Then:
   pull readers who were never going to buy - judge a title change by leads /
   orders from GA4 or the CRM for those pages, not by clicks, and say so when you
   propose it.
+- The tail past the visible part is a test, not a trick (added 2026-12-02; Google's title link docs, last updated 2025-12-10: no length limit on `<title>`, the title link is truncated to fit the device width;
+  Gary Illyes said text past the displayed part has value, Search Central Live, via Search
+  Engine Roundtable 24.02.2021). Tail candidates come from this page's own queries in step 2
+  with impressions at position ~8-30 whose words the content already covers but the title
+  lacks. Never repeat a word already in the title and never add a tail shared by every page
+  of a template: Google's docs call out both. Change one thing at a time and measure
+  position and impressions for those queries over 4 weeks; do not expect CTR to move,
+  because the tail is cut off in the snippet. Practitioner claims of +15-30% long-tail
+  traffic from such tails, and of a spam filter on titles over 150-200 characters, have no
+  published source.
 
 Suggestions not grounded in the fetched page state are guesses — do not present them.
 
@@ -267,6 +280,16 @@ Do not invent title vocabulary. Give TWO variants per page and let the client pi
   vocabulary as raw material but not bound to it. Here a clickable phrasing beats
   cramming in more keywords - one strong keyword plus a hook outperforms three
   keywords and no reason to click.
+  The one keyword is the phrase of the query that brings this page the most clicks
+  (step 2 query+page data), and it stays at the start of the title. The current title
+  is the control: if the variant loses on the same queries at a similar position, the
+  old title goes back (`signalforge` runs the measurement). (Added 2026-12-08; Sterling
+  Sky, Joy Hawkins, "Optimization of Title Tags for CTR", 15.11.2026, read in full:
+  dropping the exact phrase that brought the most traffic cut clicks, and a later hook
+  variant that kept it still lost to the original. Their winners, +65% and +400% clicks
+  and +63% traffic, changed only the first segment of long multi-part titles; page
+  counts, periods, the CTR threshold and a control group are not published, so these
+  are directions, not expected gains.)
 
 Present both against the current title, with the CTR-weighted intent sentence above
 them so the choice is reasoned, not aesthetic.

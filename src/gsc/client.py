@@ -61,6 +61,7 @@ class GSCClient:
         end_date: str,
         dimensions: list[str] | None = None,
         search_type: str | None = None,
+        scope: str | None = None,
         filters: list[dict] | None = None,
         aggregation_type: str | None = None,
         row_limit: int | None = None,
@@ -77,6 +78,8 @@ class GSCClient:
             body["dimensions"] = dimensions
         if search_type:
             body["type"] = search_type
+        if scope:
+            body["scope"] = scope
         if filters:
             body["dimensionFilterGroups"] = [{"groupType": "and", "filters": filters}]
         if aggregation_type:

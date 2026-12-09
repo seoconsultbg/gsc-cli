@@ -28,10 +28,12 @@ skills.
 - **Multi-profile auth.** OAuth2 *and* service accounts, with per-site
   auto-detection - juggle many client properties from one config.
 - **Table / CSV / JSON** output for humans and machines alike.
-- **The data the API leaves out.** The Generative AI report (AI Overviews + AI
-  Mode) exists only as a UI export. `gsc genai` parses it and joins it with API
-  numbers for the same dates. `gsc multimodal` parses older Web: multimodal
-  exports (the API serves that data since 2026-11-16).
+- **AI Overviews and AI Mode.** `gsc query --scope generativeAi` returns the
+  clicks, impressions and CTR of Google's AI features (API since 2026-12-09, data
+  from 2026-05-18). `gsc genai` reads them by page, country, device or date (from
+  the API, or from an older UI export) and joins them with the overall numbers for
+  the same dates. `gsc multimodal` parses older Web: multimodal exports (the API
+  serves that data since 2026-11-16).
 
 ## Install
 
@@ -67,19 +69,26 @@ e.g. `--filter 'query contains running shoes'`.
 | `gsc inspect` | URL Inspection API - index/coverage verdict, crawler, sitemaps, referring URLs and rich results for a URL; `--urls-file` inspects a list within the 2,000/day, 600/min quota |
 | `gsc sitemaps` | `list`, `get`, `submit`, `delete` |
 | `gsc multimodal` | Parse a Web: multimodal export; `--compare` adds the camera share per page |
-| `gsc genai` | Parse a Generative AI report export; `--compare` adds the AI lift index per page |
+| `gsc genai` | AI Overviews and AI Mode performance from the API (or a report export); `--compare` adds the AI lift index per page |
 
 Run `gsc --help` or `gsc <command> --help` for the full flag reference.
 
 ## AI Overviews and AI Mode by page
 
 The Generative AI report in Search Console shows how often each page appeared
-inside AI Overviews and AI Mode. The API does not return it, so export it from the
-UI (Performance -> Generative AI -> Export -> Download CSV) and run:
+inside AI Overviews and AI Mode. Since 2026-12-09 the Search Analytics API returns
+the same numbers (`scope: generativeAi`, history from 2026-05-18), so no export is
+needed:
 
 ```bash
-gsc genai https://www.example.com/ export.zip --compare     --start-date 2026-06-22 --end-date 2026-09-21
+gsc genai https://www.example.com/ --compare --start-date 2026-11-01 --end-date 2026-11-30
 ```
+
+For a quick total, `gsc query https://www.example.com/ --scope generativeAi
+--start-date 2026-11-01 --end-date 2026-11-30 --aggregation byProperty`. The AI scope
+has no position and cannot be grouped by query, search appearance or brand. An
+export from the UI (Performance -> Generative AI -> Export -> Download CSV) still
+works: put the zip after the site URL; it is capped at 1,000 rows.
 
 For every page you get its AI impressions next to its organic clicks, impressions
 and average position, plus `ai_lift`: the page's share of AI impressions divided by

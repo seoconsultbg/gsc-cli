@@ -34,7 +34,7 @@ src/gsc/
     sitemaps.py      # `gsc sitemaps` (list, get, submit, delete)
     inspect_cmd.py   # `gsc inspect`
     multimodal.py    # `gsc multimodal` (UI export of Web: multimodal; API has it since 2026-11-16 as `--search-type webMultimodal`)
-    genai.py         # `gsc genai` (UI export of the Generative AI report + AI lift index)
+    genai.py         # `gsc genai` (Generative AI performance from the API `scope: generativeAi` since 2026-12-09, or a UI export, + AI lift index)
 .claude-plugin/      # marketplace.json, so `/plugin marketplace add` finds the plugin
 plugins/gsc-cli/     # the Claude Code plugin: .claude-plugin/plugin.json + skills/
 ```

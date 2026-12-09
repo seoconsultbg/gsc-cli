@@ -4,6 +4,6 @@ from __future__ import annotations
 
 from gsc.benchmarks import expected_ctr, is_ctr_opportunity, load_benchmarks
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = ["__version__", "load_benchmarks", "expected_ctr", "is_ctr_opportunity"]

@@ -16,12 +16,19 @@ class Site:
 
     site_url: str
     permission_level: str = ""
+    # Platform properties (``sc-creator-profile:``, in the API since 2026-12-09): youtube,
+    # instagram, tiktok or x, and the account handle when Google has one. Empty for websites.
+    platform: str = ""
+    handle: str = ""
 
     @classmethod
     def from_api(cls, data: dict) -> Site:
+        platform_property = data.get("platformProperty") or {}
         return cls(
             site_url=data.get("siteUrl", ""),
             permission_level=data.get("permissionLevel", ""),
+            platform=platform_property.get("platform", ""),
+            handle=platform_property.get("handle", ""),
         )
 
 
@@ -33,7 +40,8 @@ class SearchAnalyticsRow:
     clicks: float = 0.0
     impressions: float = 0.0
     ctr: float = 0.0
-    position: float = 0.0
+    # None when the API sends no position: Discover, Google News and scope generativeAi.
+    position: float | None = None
 
     @classmethod
     def from_api(cls, data: dict) -> SearchAnalyticsRow:
@@ -42,7 +50,7 @@ class SearchAnalyticsRow:
             clicks=data.get("clicks", 0.0),
             impressions=data.get("impressions", 0.0),
             ctr=data.get("ctr", 0.0),
-            position=data.get("position", 0.0),
+            position=data.get("position"),
         )
 
 

@@ -15,6 +15,13 @@ from .sites import get_client
 BRANDED_DIMENSION = "brandedClassification"
 BRANDED_DATA_START = "2026-02-21"
 
+# Generative AI performance in the API (Search Central blog and API reference, 2026-12-09).
+GENAI_SCOPE = "generativeAi"
+GENAI_DATA_START = "2026-05-18"
+GENAI_TYPES = ("web", "webMultimodal", "discover")
+# Checked on a live property 2026-12-09: the API answers HTTP 400 for these with the AI scope.
+GENAI_BLOCKED_DIMENSIONS = ("query", "searchAppearance", BRANDED_DIMENSION)
+
 
 def parse_filter(filter_str: str) -> dict:
     """Parse a ``dimension operator expression`` filter string into an API dict.
@@ -54,6 +61,15 @@ def parse_filter(filter_str: str) -> dict:
     help="Search type: web, image, video, news, discover, googleNews, webMultimodal.",
 )
 @click.option(
+    "--scope",
+    type=click.Choice(["overall", GENAI_SCOPE], case_sensitive=False),
+    default=None,
+    help=(
+        "overall (Google's default, AI features included) or generativeAi: AI Overviews and "
+        "AI Mode (or Discover AI) only, clicks/impressions/CTR, no position, from 2026-05-18."
+    ),
+)
+@click.option(
     "--filter",
     "filters",
     multiple=True,
@@ -80,6 +96,7 @@ def query(
     end_date: str,
     dimensions: str,
     search_type: str | None,
+    scope: str | None,
     filters: tuple[str, ...],
     aggregation_type: str | None,
     row_limit: int,
@@ -102,6 +119,9 @@ def query(
             "'query includingRegex' filter."
         )
 
+    if scope == GENAI_SCOPE:
+        _check_genai_request(search_type, dimension_list, parsed_filters)
+
     client = get_client(ctx)
 
     body = GSCClient.build_query_body(
@@ -109,6 +129,7 @@ def query(
         end_date=end_date,
         dimensions=dimension_list or None,
         search_type=search_type,
+        scope=scope,
         filters=parsed_filters or None,
         aggregation_type=aggregation_type,
         row_limit=row_limit,
@@ -133,6 +154,15 @@ def query(
             "enough query volume.",
             err=True,
         )
+    if scope == GENAI_SCOPE:
+        if start_date < GENAI_DATA_START:
+            click.echo(f"Note: AI-feature data in the API starts {GENAI_DATA_START}.", err=True)
+        if not rows:
+            # Google sends no rows, not zeros, when a property had no AI impressions.
+            click.echo(
+                "No rows for --scope generativeAi: no AI-feature impressions in the window.",
+                err=True,
+            )
     if response.first_incomplete_date:
         # stderr keeps stdout parseable for skills that read the JSON rows.
         click.echo(
@@ -140,6 +170,25 @@ def query(
             "(the last complete day is the day before)",
             err=True,
         )
+
+
+def _check_genai_request(
+    search_type: str | None, dimensions: list[str], filters: list[dict]
+) -> None:
+    """Stop requests the API refuses with the AI scope before they spend a call."""
+    if search_type and search_type not in GENAI_TYPES:
+        raise click.UsageError(
+            f"--scope generativeAi works only with --search-type {', '.join(GENAI_TYPES)}."
+        )
+    blocked = [d for d in dimensions if d in GENAI_BLOCKED_DIMENSIONS]
+    if blocked:
+        raise click.UsageError(
+            f"--scope generativeAi cannot be grouped by {', '.join(blocked)}: Google gives no "
+            "query or search-appearance rows and no brand split for AI features. Use page, "
+            "country, device, date or hour."
+        )
+    if any(f["dimension"] == BRANDED_DIMENSION for f in filters):
+        raise click.UsageError("--scope generativeAi cannot be filtered by brandedClassification.")
 
 
 def _format_row(row, dimensions: list[str], machine: bool = False) -> dict:
@@ -156,7 +205,9 @@ def _format_row(row, dimensions: list[str], machine: bool = False) -> dict:
     out["clicks"] = int(row.clicks)
     out["impressions"] = int(row.impressions)
     out["ctr"] = f"{row.ctr * 100:.2f}%"
-    out["position"] = round(row.position, 1)
+    if row.position is not None:
+        # Absent for Discover, Google News and --scope generativeAi: never a fake 0.0.
+        out["position"] = round(row.position, 1)
     if machine:
         out["ctr_value"] = round(float(row.ctr), 6)
         if "page" in out:
